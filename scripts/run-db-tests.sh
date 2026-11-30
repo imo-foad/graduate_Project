@@ -28,6 +28,7 @@ redact_ci_logs_on_exit() {
   local status=$?
   trap - EXIT
   set +e
+  if [ -n "${START_LOG:-}" ]; then rm -f "$START_LOG"; fi
   if [ -d "$LOG_DIR" ]; then
     while IFS= read -r -d '' file; do redact_ci_file "$file"; done < <(find "$LOG_DIR" -type f -print0)
   fi
@@ -36,7 +37,7 @@ redact_ci_logs_on_exit() {
   # redacted tail) there. Only already-redacted logs are quoted.
   if [ "$status" -ne 0 ]; then
     local announce=""
-    for file in "$LOG_DIR"/supabase-start.log "$LOG_DIR"/db-reset.log "$LOG_DIR"/pgtap.log "$LOG_DIR"/local-integrations.log; do
+    for file in "$LOG_DIR"/db-reset.log "$LOG_DIR"/pgtap.log "$LOG_DIR"/local-integrations.log; do
       [ -s "$file" ] && announce="$(tail -n 4 "$file" | tr '\n' ' ' | cut -c1-700)"
     done
     printf '::error title=DB_TESTS_FAILED::exit %s after %s | %s\n' "$status" "${STAGE:-unknown stage}" "$announce"
@@ -44,7 +45,7 @@ redact_ci_logs_on_exit() {
   if [ "$status" -ne 0 ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
       echo "## Database job failed (exit $status)"
-      for file in "$LOG_DIR"/environment.txt "$LOG_DIR"/supabase-start.log "$LOG_DIR"/db-reset.log \
+      for file in "$LOG_DIR"/environment.txt "$LOG_DIR"/db-reset.log \
                   "$LOG_DIR"/pgtap-15-focused.log "$LOG_DIR"/pgtap.log "$LOG_DIR"/concurrency.log "$LOG_DIR"/cv-cleanup-concurrency.log \
                   "$LOG_DIR"/local-integrations.log; do
         [ -s "$file" ] || continue
@@ -76,10 +77,10 @@ echo "=== A. supabase start"
 START_LOG="$(mktemp)"
 START_STATUS=0
 supabase start >"$START_LOG" 2>&1 || START_STATUS=$?
-redact_ci_file "$START_LOG"
-tee "$LOG_DIR/supabase-start.log" < "$START_LOG"
 rm -f "$START_LOG"
-[ "$START_STATUS" -eq 0 ] || fail "supabase start failed (exit $START_STATUS)"
+START_LOG=""
+[ "$START_STATUS" -eq 0 ] || fail "supabase start failed (exit $START_STATUS; startup output intentionally not retained)"
+echo "Supabase local stack started; startup output intentionally not retained."
 ready=0; for _ in $(seq 1 30); do q "select 1" >/dev/null 2>&1 && { ready=1; break; }; sleep 2; done
 [ "$ready" = 1 ] || fail "PostgreSQL did not become ready on $ACTUAL_PORT"
 echo "PostgreSQL server_version: $(q 'show server_version')" | tee -a "$LOG_DIR/environment.txt"

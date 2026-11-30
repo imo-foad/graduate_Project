@@ -352,7 +352,7 @@ The response is `{ "confirmed": 1, "rejected": 1 }`. Send at most 100 decisions 
 - A `CONFIRMED` `CERTIFICATION` or `COURSE` needs a non-blank `title`, otherwise `422 CV_CREDENTIAL_NEEDS_REVIEW`.
 - A decision for an item the caller does not own, or one that is no longer `PENDING`, returns `404 CV_SUGGESTION_NOT_FOUND`.
 
-The legacy skill-only `POST /rest/v1/rpc/confirm_cv_suggestions` accepts `p_confirm` and `p_reject` arrays of suggestion ids. It confirms only `SKILL` suggestions and silently ignores the other kinds, so it is not a substitute for `review_cv_suggestions`; only use it for an existing skill-only flow.
+The legacy skill-only `POST /rest/v1/rpc/confirm_cv_suggestions` accepts `p_confirm` and `p_reject` arrays of suggestion ids. It confirms only `SKILL` suggestions; the other kinds can only be rejected through it, never confirmed. It is therefore not a substitute for `review_cv_suggestions`; use it only for an existing skill-only flow.
 
 ### 8.4 CV parser errors and limits
 
@@ -371,7 +371,7 @@ The legacy skill-only `POST /rest/v1/rpc/confirm_cv_suggestions` accepts `p_conf
 | 502 | `CV_DOWNLOAD_FAILED` |
 | 503 | `RATE_LIMIT_UNAVAILABLE` |
 
-The endpoint also enforces: 5 MB maximum size, `pdf` or `docx` file type, storage path under `<uid>/`, at most 40 PDF pages, and digital text only (a text-empty PDF returns `422 CV_NO_TEXT_FOUND` and marks the document `FAILED`, which may be parsed again after the file is replaced). A `429` carries `retry_after_seconds` in the body and the same value in the `Retry-After` header.
+The endpoint also enforces: 5 MB maximum size, `pdf` or `docx` file type, storage path under `<uid>/`, at most 40 PDF pages, and digital text only (a text-empty PDF returns `422 CV_NO_TEXT_FOUND` and marks the document `FAILED`; a later `parse-cv` call on that document is accepted by the claim and will fail again on the same bytes). A `429` carries `retry_after_seconds` in the body and the same value in the `Retry-After` header.
 
 Delete CV metadata using `POST /rest/v1/rpc/delete_cv_document`, not a direct table DELETE. This queues a durable server-side Storage-object cleanup. The operator-only `cleanup-cv-objects` worker removes bytes through the Storage API and records DONE/FAILED for retry/reconciliation. A FAILED row follows bounded exponential backoff (60 seconds doubling, capped at 30 minutes); abandoned 15-minute worker leases are recovered and reclaimed transactionally. After ten unsuccessful claims, a row remains visible as exhausted until an operator explicitly requeues it. Every `storage_path` that enters the private cleanup queue becomes a permanent tombstone: PENDING, PROCESSING, FAILED and DONE paths cannot be registered again, and CV metadata writes/deletions are serialized with queue insertion by transaction-scoped advisory locks. Every replacement CV must use a fresh unique Storage path. The reconciliation report separates retry-ready, retry-scheduled and exhausted rows. Never call the worker with a user token and never grant the app service-role access.
 

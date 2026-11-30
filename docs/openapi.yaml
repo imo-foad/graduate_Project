@@ -1940,9 +1940,9 @@ paths:
       summary: Legacy skill-only confirmation for pending CV suggestions (nothing is saved without a review call)
       description: >
         Kept for compatibility with the legacy skill-only flow. It confirms only PENDING suggestions whose kind
-        is SKILL and whose skill_id exists in the skills dictionary; EXPERIENCE, CERTIFICATION and COURSE rows
-        are ignored by this RPC. New clients must review every kind through `review_cv_suggestions`, which is
-        the `review_rpc` returned by `parse-cv`.
+        is SKILL and whose skill_id exists in the skills dictionary. EXPERIENCE, CERTIFICATION and COURSE rows
+        can only be rejected through this RPC, never confirmed, so it is not a substitute for
+        `review_cv_suggestions` (the `review_rpc` returned by `parse-cv`).
       requestBody:
         content:
           application/json:

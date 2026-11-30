@@ -1,6 +1,7 @@
 """Offline security tests for Issue #44 artifact forensics."""
 import importlib.util
 import io
+import hashlib
 import json
 import tempfile
 import unittest
@@ -207,40 +208,100 @@ class ArtifactForensicsTests(unittest.TestCase):
         finding = {"RuleID": rule_id, "File": str(source), "StartLine": line_number}
         return MODULE.classify_gitleaks_findings([finding], exposure, manifest, {})
 
-    def test_local_supabase_key_requires_authentication_header_loopback_and_ports(self):
+    def _local_supabase_startup_log(self, key, hosted_reference=""):
+        source = (
+            "Started supabase local development setup.\n"
+            "╭──────────────────────────────────────────────────────╮\n"
+            "│ 🌐 APIs                                              │\n"
+            "│ Project URL    │ http://127.0.0.1:54321              │\n"
+            "│ ⛁ Database                                           │\n"
+            "│ URL │ postgresql://postgres:postgres@127.0.0.1:54322/postgres │\n"
+            "│ 🔑 Authentication Keys                               │\n"
+            f"│ Secret      │ {key}      │\n"
+            "API keys and JWT secrets are shared defaults. Do not use in production\n"
+            + hosted_reference
+        )
+        line_number = next(
+            index for index, line in enumerate(source.splitlines(), start=1)
+            if "│ Secret" in line
+        )
+        return source, line_number
+
+    def test_local_supabase_shared_default_requires_exact_fingerprint_and_cli_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
             key = "sb_secret_" + ("A" * 22) + "_" + ("B" * 8)
-            source = (
-                "Supabase local stack\n"
-                "API URL: http://127.0.0.1:54321\n"
-                "DB URL: postgresql://localhost:54322/local\n"
-                "Authentication Keys\n"
-                f"Secret Key: {key}\n"
-            )
-            classified, unresolved = self._classify_single(
-                Path(temporary), "supabase-start.log", source,
-                rule_id="supabase-secret-key", line_number=5,
-            )
+            source, line_number = self._local_supabase_startup_log(key)
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-start.log", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
             self.assertEqual(classified[0]["classification"], "LOCAL_SUPABASE_CREDENTIAL")
             self.assertEqual(classified[0]["verdict"], "LOCAL_EPHEMERAL_NOT_HOSTED")
             self.assertEqual(unresolved, [])
 
-    def test_supabase_key_is_unresolved_when_hosted_project_url_is_present(self):
+    def test_real_looking_key_with_local_urls_but_different_fingerprint_stays_unresolved(self):
         with tempfile.TemporaryDirectory() as temporary:
-            key = "sb_secret_" + ("A" * 22) + "_" + ("B" * 8)
-            source = (
-                "API URL: http://127.0.0.1:54321\n"
-                "DB URL: postgresql://localhost:54322/local\n"
-                "Authentication Keys\n"
-                f"Secret Key: {key}\n"
-                "Reference URL: https://example-project.supabase.co\n"
-            )
+            key = "sb_secret_" + ("C" * 22) + "_" + ("D" * 8)
+            source, line_number = self._local_supabase_startup_log(key)
             classified, unresolved = self._classify_single(
                 Path(temporary), "supabase-start.log", source,
-                rule_id="supabase-secret-key", line_number=4,
+                rule_id="supabase-secret-key", line_number=line_number,
             )
             self.assertEqual(classified, [])
             self.assertEqual(len(unresolved), 1)
+
+    def test_local_default_fingerprint_with_hosted_project_url_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("E" * 22) + "_" + ("F" * 8)
+            source, line_number = self._local_supabase_startup_log(
+                key, "Reference URL: https://example-project.supabase.co\n"
+            )
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-start.log", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_local_default_fingerprint_without_shared_default_warning_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("G" * 22) + "_" + ("H" * 8)
+            source, line_number = self._local_supabase_startup_log(key)
+            source = source.replace(
+                "API keys and JWT secrets are shared defaults. Do not use in production\n", ""
+            )
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-start.log", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_supabase_startup_output_is_not_persisted_or_uploaded(self):
+        root = Path(__file__).resolve().parents[2]
+        db_runner = (root / "scripts/run-db-tests.sh").read_text(encoding="utf-8")
+        seed_runner = (root / "scripts/run-university-seed-smoke.sh").read_text(encoding="utf-8")
+        workflow = (root / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
+
+        self.assertIn('supabase start >"$START_LOG" 2>&1', db_runner)
+        self.assertIn('supabase start >"$START_LOG" 2>&1', seed_runner)
+        self.assertIn('rm -f "$START_LOG"', db_runner)
+        self.assertIn('rm -f "$START_LOG"', seed_runner)
+        self.assertNotIn("supabase-start.log", db_runner)
+        self.assertNotIn("university-seed-supabase-start.log", seed_runner)
+        self.assertNotIn(".ci-logs/university-seed-supabase-start.log", workflow)
 
     def test_recommendation_diagnostic_requires_exact_synthetic_schema(self):
         with tempfile.TemporaryDirectory() as temporary:

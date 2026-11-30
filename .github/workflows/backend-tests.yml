@@ -86,7 +86,6 @@ jobs:
           name: synthetic-university-seed-smoke
           path: |
             .ci-logs/university-seed-smoke.log
-            .ci-logs/university-seed-supabase-start.log
             .ci-logs/university-seed-db-reset.log
             .ci-logs/university-seed-build.log
             .ci-logs/graduate-demo-provision.log

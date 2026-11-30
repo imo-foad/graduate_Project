@@ -12,8 +12,8 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/university-seed-smoke.log"
 : > "$LOG_FILE"
 
-# Redact ephemeral Supabase CLI keys/JWTs and credential-like assignments before any
-# startup output is copied to the public Actions log or downloadable artifact.
+# Redact sensitive values in retained diagnostics. Supabase startup output stays in a
+# private temporary file and is never copied to the Actions log or downloadable artifact.
 redact_ci_file() {
   sed -E -i \
     -e 's/sb_secret_[A-Za-z0-9_-]{20,}/[REDACTED_LOCAL_SUPABASE_SECRET]/g' \
@@ -54,6 +54,7 @@ cleanup() {
   local status=$?
   trap - EXIT
   set +e
+  if [ -n "${START_LOG:-}" ]; then rm -f "$START_LOG"; fi
   echo "=== cleanup started (original exit status: $status)"
   if [ -n "$FUNCTION_PID" ]; then
     kill "$FUNCTION_PID" >/dev/null 2>&1 || true
@@ -84,7 +85,7 @@ cleanup() {
   if [ "$status" -ne 0 ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
       echo "## Synthetic university seed job failed (exit $status)"
-      for tail_file in "$LOG_DIR/university-seed-supabase-start.log" "$LOG_DIR/university-seed-db-reset.log" "$LOG_FILE"; do
+      for tail_file in "$LOG_DIR/university-seed-db-reset.log" "$LOG_FILE"; do
         [ -s "$tail_file" ] || continue
         echo "### $(basename "$tail_file")"
         echo '```'
@@ -105,10 +106,13 @@ echo "=== starting disposable local Supabase stack"
 START_LOG="$(mktemp)"
 START_STATUS=0
 supabase start >"$START_LOG" 2>&1 || START_STATUS=$?
-redact_ci_file "$START_LOG"
-tee "$LOG_DIR/university-seed-supabase-start.log" < "$START_LOG"
 rm -f "$START_LOG"
-[ "$START_STATUS" -eq 0 ] || exit "$START_STATUS"
+START_LOG=""
+if [ "$START_STATUS" -ne 0 ]; then
+  echo "Supabase local startup failed (exit $START_STATUS; startup output intentionally not retained)" >&2
+  exit "$START_STATUS"
+fi
+echo "Supabase local stack started; startup output intentionally not retained."
 
 echo "=== applying a clean database reset (all migrations)"
 supabase db reset 2>&1 | tee "$LOG_DIR/university-seed-db-reset.log"

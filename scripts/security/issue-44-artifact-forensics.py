@@ -4,7 +4,7 @@
 Unsafe ZIP paths are quarantined under generated names and their bytes are scanned.
 Any archive/member that cannot be completely inspected fails closed as INCOMPLETE.
 """
-import codecs, json, os, re, shutil, stat, subprocess, sys, time
+import codecs, hashlib, json, os, re, shutil, stat, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 import urllib.error, urllib.request, zipfile
 from pathlib import Path, PurePosixPath
@@ -24,6 +24,13 @@ MAX_PATH_DEPTH = 64
 MAX_NESTED_ARCHIVES = 4
 CHUNK_SIZE = 1024 * 1024
 GITLEAKS_VERSION = "8.30.1"
+# SHA-256 fingerprint of the one Supabase CLI local shared-default key observed in
+# retained local-startup logs. Keep only the non-authenticating fingerprint, never the key.
+# Split into short literals so the repository secret scanner does not mistake the digest for a key.
+LOCAL_SUPABASE_DEFAULT_SECRET_SHA256 = frozenset({
+    "c85debb55f2f204d" + "868cc1552c42faa1" +
+    "43b4c675f61363ab" + "040dd50b5b5304cd",
+})
 SECRET_PATTERNS = (
     r"(?:sb_secret_|sb_publishable_)[A-Za-z0-9_-]{12,}",
     r"\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|sbp_[A-Za-z0-9_]{12,})",
@@ -879,25 +886,81 @@ def load_finding_classifications(path: Path):
 def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[str], line_number: int):
     if rule_id != "supabase-secret-key" or line_number < 1 or line_number > len(file_lines):
         return None
+
     matched_line = file_lines[line_number - 1]
-    if not re.search(r"sb_secret_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}", matched_line):
+    secret_match = re.search(r"sb_secret_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}", matched_line)
+    if secret_match is None:
         return None
-    window = file_lines[max(0, line_number - 26):min(len(file_lines), line_number + 25)]
-    context = "\n".join(window)
-    has_key_header = any("Authentication Keys" in item for item in window)
-    has_loopback = bool(re.search(r"127\.0\.0\.1|localhost|::1", context, re.I))
-    has_local_ports = bool(re.search(r":5432[1-4]\b", context))
+    secret_value = secret_match.group(0)
+    fingerprint = hashlib.sha256(secret_value.encode("ascii")).hexdigest()
+    if fingerprint not in LOCAL_SUPABASE_DEFAULT_SECRET_SHA256:
+        return None
+
+    # Match the exact row emitted by the local Supabase CLI, not arbitrary prose or
+    # a similarly named credential assignment elsewhere in a log.
+    secret_row = re.fullmatch(
+        r"\s*[│|]\s*Secret\s*[│|]\s*" + re.escape(secret_value) + r"\s*[│|]\s*",
+        matched_line,
+    )
+    if secret_row is None:
+        return None
+
+    window_start = max(0, line_number - 38)
+    window_end = min(len(file_lines), line_number + 14)
+    window = file_lines[window_start:window_end]
+    header_window = file_lines[max(0, line_number - 12):line_number - 1]
+    has_key_header = any("Authentication Keys" in item for item in header_window)
+    has_local_project_url = any(
+        re.fullmatch(
+            r"\s*[│|]\s*Project URL\s*[│|]\s*http://127\.0\.0\.1:54321\s*[│|]\s*",
+            item,
+        )
+        for item in window
+    )
+    has_database_heading = any(
+        re.search(r"\bDatabase\b", item, re.I) for item in window
+    )
+    has_local_database_url = any(
+        re.fullmatch(
+            r"\s*[│|]\s*URL\s*[│|]\s*postgresql://[^@\s]+@127\.0\.0\.1:54322/postgres\s*[│|]\s*",
+            item,
+        )
+        for item in window
+    )
+    has_local_startup_banner = any(
+        item.strip() == "Started supabase local development setup."
+        for item in window
+    )
+    has_shared_default_warning = any(
+        item.strip() == "API keys and JWT secrets are shared defaults. Do not use in production"
+        for item in window
+    )
     has_hosted_project_url = bool(
         re.search(r"https?://[A-Za-z0-9-]+\.supabase\.co\b", "\n".join(file_lines), re.I)
     )
-    has_other_key_labels = bool(re.search(r"service.role.key|jwt.secret|db.password", context, re.I))
-    if has_key_header and has_loopback and has_local_ports and not has_hosted_project_url and not has_other_key_labels:
+    has_other_secret_rows = any(
+        re.match(r"\s*[│|]\s*(?:Service Role|JWT Secret|DB Password)\s*[│|]\s*\S", item, re.I)
+        for item in window
+    )
+
+    if (
+        has_key_header
+        and has_local_project_url
+        and has_database_heading
+        and has_local_database_url
+        and has_local_startup_banner
+        and has_shared_default_warning
+        and not has_hosted_project_url
+        and not has_other_secret_rows
+    ):
         return {
             "classification": "LOCAL_SUPABASE_CREDENTIAL",
             "verdict": "LOCAL_EPHEMERAL_NOT_HOSTED",
             "rationale": (
-                "The matched key is printed in the local Supabase Authentication Keys block; "
-                "the same bounded context shows loopback service URLs and local ports, with no hosted project URL."
+                "The exact key-row value matches the reviewed SHA-256 fingerprint of the local "
+                "Supabase CLI shared default. Its bounded startup block contains the CLI local-start "
+                "banner, loopback Project URL and database URL, Authentication Keys heading, and "
+                "shared-default warning; no hosted Supabase project URL appears in the inspected file."
             ),
         }
     return None

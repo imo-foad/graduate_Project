@@ -279,6 +279,120 @@ def _archive_magic(path: Path) -> bool:
         return False
 
 
+
+def _is_pdf(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            return stream.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
+def _is_supported_text(path: Path) -> bool:
+    """Accept only complete UTF-8/UTF-8-BOM text streams; reject hidden binary tails."""
+    try:
+        decoder = codecs.getincrementaldecoder("utf-8-sig")("strict")
+        with path.open("rb") as stream:
+            while True:
+                chunk = stream.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                if b"\x00" in chunk:
+                    return False
+                decoder.decode(chunk, final=False)
+        decoder.decode(b"", final=True)
+        return True
+    except (OSError, UnicodeDecodeError):
+        return False
+
+def _unsupported_archive_magic(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            prefix = stream.read(512)
+        return (
+            prefix.startswith(b"\x1f\x8b")       # gzip (including compressed tar)
+            or prefix.startswith(b"BZh")        # bzip2
+            or prefix.startswith(b"\xfd7zXZ\x00") # xz
+            or prefix.startswith(b"7z\xbc\xaf\x27\x1c")
+            or prefix.startswith(b"Rar!\x1a\x07")
+            or prefix.startswith(b"\x28\xb5\x2f\xfd") # zstd
+            or prefix[257:262] == b"ustar"
+        )
+    except OSError:
+        return False
+
+
+def _record_inspectable_member(target: Path, raw_name: str, origin: str,
+                               state: ScanState, exposure_root: Path) -> None:
+    """Convert PDFs to text; register UTF-8 leaves; never call unknown binaries clean."""
+    if _is_pdf(target):
+        try:
+            result = subprocess.run(
+                ["pdftotext", "-layout", "-enc", "UTF-8", str(target), "-"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8", errors="replace",
+                timeout=45, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            state.record_incomplete(origin, raw_name, "pdf-text-extraction-unavailable-or-timeout")
+            target.unlink(missing_ok=True)
+            return
+        if result.returncode != 0:
+            state.record_incomplete(origin, raw_name, "pdf-text-extraction-failed")
+            target.unlink(missing_ok=True)
+            return
+        extracted = result.stdout.encode("utf-8")
+        if not extracted.strip():
+            state.record_incomplete(origin, raw_name, "pdf-has-no-extractable-text-no-ocr")
+            target.unlink(missing_ok=True)
+            return
+        if len(extracted) > MAX_ENTRY_BYTES:
+            state.record_incomplete(origin, raw_name, "pdf-extracted-text-size-limit")
+            target.unlink(missing_ok=True)
+            return
+        if state.total_bytes + len(extracted) > MAX_TOTAL_EXTRACTED_BYTES:
+            state.record_incomplete(origin, raw_name, "global-extracted-text-byte-limit")
+            target.unlink(missing_ok=True)
+            return
+        text_target = target.parent / (target.name + ".extracted-text.txt")
+        try:
+            text_target.write_bytes(extracted)
+            relative = text_target.relative_to(exposure_root).as_posix()
+        except (OSError, ValueError):
+            text_target.unlink(missing_ok=True)
+            state.record_incomplete(origin, raw_name, "pdf-text-write-or-mapping-error")
+            target.unlink(missing_ok=True)
+            return
+        state.total_bytes += len(extracted)
+        state.manifest[relative] = {
+            "origin": safe_text(origin, 300),
+            "member": safe_text(raw_name + " [pdftotext]", 300),
+        }
+        target.unlink(missing_ok=True)
+        return
+
+    if _is_supported_text(target):
+        try:
+            relative = target.relative_to(exposure_root).as_posix()
+        except ValueError:
+            state.record_incomplete(origin, raw_name, "extraction-outside-scan-root")
+            target.unlink(missing_ok=True)
+            return
+        state.manifest[relative] = {
+            "origin": safe_text(origin, 300), "member": safe_text(raw_name, 300)
+        }
+        return
+
+    if _unsupported_archive_magic(target) or target.suffix.lower() in {
+        ".tar", ".tgz", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst"
+    }:
+        reason = "unsupported-nested-archive-format"
+    else:
+        reason = "unsupported-binary-content-format"
+    state.record_incomplete(origin, raw_name, reason)
+    target.unlink(missing_ok=True)
+
+
 def inspect_zip(archive_path: Path, destination: Path, origin: str,
                 state: ScanState, depth: int = 0) -> None:
     """Extract readable leaves using generated paths and map each back to its source."""
@@ -305,7 +419,7 @@ def inspect_zip(archive_path: Path, destination: Path, origin: str,
         for index, info in enumerate(infos, start=1):
             raw_name = info.filename
             unsafe_reason = _unsafe_member_reason(info, raw_name)
-            normalized_parts = PurePosixPath(raw_name.replace("\\\\", "/")).parts
+            normalized_parts = PurePosixPath(raw_name.replace("\\", "/")).parts
             if len(normalized_parts) > MAX_PATH_DEPTH:
                 state.record_incomplete(origin, raw_name, "path-depth-limit")
                 continue
@@ -372,14 +486,7 @@ def inspect_zip(archive_path: Path, destination: Path, origin: str,
                 target.unlink(missing_ok=True)
                 continue
 
-            try:
-                relative = target.relative_to(state.exposure_root).as_posix()
-            except ValueError:
-                state.record_incomplete(origin, raw_name, "extraction-outside-scan-root")
-                continue
-            state.manifest[relative] = {
-                "origin": safe_text(origin, 300), "member": safe_text(raw_name, 300)
-            }
+            _record_inspectable_member(target, raw_name, origin, state, state.exposure_root)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -90,6 +90,17 @@ jobs:
           python3 -c 'import json,sys; data=json.load(open(sys.argv[1], encoding="utf-8")); assert data == [], "clean fixture produced findings"' "$CLEAN_REPORT"
           echo "GITLEAKS_CANARY=DETECTED EXIT=1 REDACTION=PASS CLEAN_FIXTURE=PASS"
 
+      - name: Ensure safe PDF text extractor is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null 2>&1; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 poppler-utils
+          fi
+          command -v pdftotext
+          pdftotext -v >/dev/null 2>&1 || test "$?" -eq 99
+
       - name: Test safe extraction and fail-closed checks
         shell: bash
         run: |

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 import zipfile
+import subprocess
 from pathlib import Path
 from datetime import datetime
 
@@ -313,6 +314,117 @@ class ArtifactForensicsTests(unittest.TestCase):
             )
             self.assertEqual(classified, [])
             self.assertEqual(len(unresolved), 1)
+
+
+    def test_utf8_validation_covers_the_entire_member_not_only_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exposure = root / "extracted"
+            exposure.mkdir()
+            target = exposure / "mostly-text.bin"
+            target.write_bytes(b"A" * 9000 + b"\xff")
+            state = MODULE.ScanState(exposure)
+            MODULE._record_inspectable_member(
+                target, "mostly-text.bin", "run:77/artifact:88/binary-tail", state, exposure
+            )
+            self.assertTrue(any(
+                item["reason"] == "unsupported-binary-content-format"
+                for item in state.incomplete
+            ))
+            self.assertEqual(state.manifest, {})
+
+    def test_windows_style_member_paths_obey_depth_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, exposure = root / "deep-windows.zip", root / "extracted"
+            exposure.mkdir()
+            member = "\\".join([f"d{i}" for i in range(MODULE.MAX_PATH_DEPTH + 1)]) + "\\file.txt"
+            make_zip(source, {member: b"synthetic"})
+            state = MODULE.ScanState(exposure)
+            MODULE.inspect_zip(source, exposure / "5", "run:5/artifact:5/deep-windows", state)
+            self.assertTrue(any(item["reason"] == "path-depth-limit" for item in state.incomplete))
+            self.assertEqual(state.total_files, 0)
+
+    def test_unknown_binary_content_is_incomplete_not_clean(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exposure = root / "extracted"
+            exposure.mkdir()
+            target = exposure / "payload.bin"
+            target.write_bytes(b"\x00\x01\x02\xff\xfe")
+            state = MODULE.ScanState(exposure)
+            MODULE._record_inspectable_member(
+                target, "payload.bin", "run:77/artifact:88/binary", state, exposure
+            )
+            self.assertTrue(any(
+                item["reason"] == "unsupported-binary-content-format"
+                for item in state.incomplete
+            ))
+            self.assertEqual(state.manifest, {})
+            self.assertFalse(target.exists())
+
+    def test_unsupported_nested_archive_is_incomplete_not_clean(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exposure = root / "extracted"
+            exposure.mkdir()
+            target = exposure / "payload.gz"
+            target.write_bytes(b"\x1f\x8b" + b"\x00" * 20)
+            state = MODULE.ScanState(exposure)
+            MODULE._record_inspectable_member(
+                target, "payload.gz", "run:77/artifact:88/compressed", state, exposure
+            )
+            self.assertTrue(any(
+                item["reason"] == "unsupported-nested-archive-format"
+                for item in state.incomplete
+            ))
+            self.assertEqual(state.manifest, [])
+
+    def test_pdf_text_is_extracted_and_mapped_for_gitleaks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exposure = root / "extracted"
+            exposure.mkdir()
+            target = exposure / "resume.pdf"
+            target.write_bytes(b"%PDF-1.7 synthetic fixture")
+            state = MODULE.ScanState(exposure)
+            completed = subprocess.CompletedProcess(
+                args=["pdftotext"], returncode=0,
+                stdout="Synthetic resume text with a synthetic marker", stderr="",
+            )
+            with mock.patch.object(MODULE.subprocess, "run", return_value=completed) as run:
+                MODULE._record_inspectable_member(
+                    target, "resume.pdf", "run:77/artifact:88/cv-fixture", state, exposure
+                )
+            run.assert_called_once()
+            self.assertIn("pdftotext", run.call_args.args[0][0])
+            self.assertFalse(target.exists())
+            self.assertEqual(state.incomplete, [])
+            self.assertEqual(len(state.manifest), 1)
+            mapped = next(iter(state.manifest))
+            self.assertEqual(state.manifest[mapped]["member"], "resume.pdf [pdftotext]")
+            self.assertIn("Synthetic resume text", (exposure / mapped).read_text())
+
+    def test_pdf_with_no_extractable_text_is_incomplete_without_ocr_claim(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exposure = root / "extracted"
+            exposure.mkdir()
+            target = exposure / "scanned.pdf"
+            target.write_bytes(b"%PDF-1.7 synthetic image-only fixture")
+            state = MODULE.ScanState(exposure)
+            completed = subprocess.CompletedProcess(
+                args=["pdftotext"], returncode=0, stdout="  \n", stderr="",
+            )
+            with mock.patch.object(MODULE.subprocess, "run", return_value=completed):
+                MODULE._record_inspectable_member(
+                    target, "scanned.pdf", "run:77/artifact:88/scanned-pdf", state, exposure
+                )
+            self.assertTrue(any(
+                item["reason"] == "pdf-has-no-extractable-text-no-ocr"
+                for item in state.incomplete
+            ))
+            self.assertEqual(state.manifest, [])
 
     def test_inventory_rejects_missing_or_duplicate_items(self):
         with self.assertRaises(MODULE.ForensicsError):

@@ -112,6 +112,17 @@ jobs:
           python3 -m py_compile scripts/security/issue-44-wait-deferred-runs.py
           python3 scripts/security/issue-44-wait-deferred-runs.py
 
+      - name: Ensure safe PDF text extractor is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null 2>&1; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 poppler-utils
+          fi
+          command -v pdftotext
+          pdftotext -v >/dev/null 2>&1 || test "$?" -eq 99
+
       - name: Rescan completed deferred Actions logs and artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}

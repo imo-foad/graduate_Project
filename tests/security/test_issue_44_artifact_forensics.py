@@ -227,6 +227,91 @@ class ArtifactForensicsTests(unittest.TestCase):
         )
         return source, line_number
 
+    def _local_supabase_status_log(self, key, hosted_reference=""):
+        source = (
+            "Not linked.\n"
+            "Stopped services: [supabase_imgproxy_alumni-connect-backend]\n"
+            "supabase local development setup is running.\n"
+            "╭──────────────────────────────────────╮\n"
+            "│ 🔧 Development Tools                 │\n"
+            "│ Studio  │ http://127.0.0.1:54323     │\n"
+            "│ Mailpit │ http://127.0.0.1:54324     │\n"
+            "╭─────────────────────────────────────────────────╮\n"
+            "│ 🌐 APIs                                         │\n"
+            "│ Project URL    │ http://127.0.0.1:54321        │\n"
+            "│ REST           │ http://127.0.0.1:54321/rest/v1│\n"
+            "╭──────────────────────────────────────────────────────╮\n"
+            "│ ⛁ Database                                           │\n"
+            "│ URL │ postgresql://postgres:postgres@127.0.0.1:54322/postgres │\n"
+            "│ 🔑 Authentication Keys                               │\n"
+            f"│ Secret      │ {key}      │\n"
+            + hosted_reference
+        )
+        line_number = next(
+            index for index, line in enumerate(source.splitlines(), start=1)
+            if "│ Secret" in line
+        )
+        return source, line_number
+
+    def test_supabase_status_local_shared_default_requires_exact_fingerprint_and_unlinked_context(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("K" * 22) + "_" + ("L" * 8)
+            source, line_number = self._local_supabase_status_log(key)
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-status.txt", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified[0]["classification"], "LOCAL_SUPABASE_CREDENTIAL")
+            self.assertEqual(classified[0]["verdict"], "LOCAL_EPHEMERAL_NOT_HOSTED")
+            self.assertEqual(unresolved, [])
+
+    def test_supabase_status_real_looking_different_key_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("M" * 22) + "_" + ("N" * 8)
+            source, line_number = self._local_supabase_status_log(key)
+            classified, unresolved = self._classify_single(
+                Path(temporary), "supabase-status.txt", source,
+                rule_id="supabase-secret-key", line_number=line_number,
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_supabase_status_with_hosted_project_reference_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("O" * 22) + "_" + ("P" * 8)
+            source, line_number = self._local_supabase_status_log(
+                key, "Reference URL: https://hosted-project.supabase.co\\n"
+            )
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-status.txt", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_supabase_status_context_is_not_accepted_from_another_member_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("Q" * 22) + "_" + ("R" * 8)
+            source, line_number = self._local_supabase_status_log(key)
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "supabase-start.log", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
     def test_local_supabase_shared_default_requires_exact_fingerprint_and_cli_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
             key = "sb_secret_" + ("A" * 22) + "_" + ("B" * 8)

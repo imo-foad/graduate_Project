@@ -896,7 +896,7 @@ def load_finding_classifications(path: Path):
 
 
 
-def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[str], line_number: int):
+def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[str], line_number: int, member_name: str = ""):
     if rule_id != "supabase-secret-key" or line_number < 1 or line_number > len(file_lines):
         return None
 
@@ -957,6 +957,26 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
         item.strip() == "API keys and JWT secrets are shared defaults. Do not use in production"
         for item in window
     )
+    # `supabase status` has a different, stable CLI banner than
+    # `supabase start`. Accept it only from the exact status artifact member,
+    # with the explicit unlinked-project indicator and the same loopback service rows.
+    has_local_status_banner = any(
+        item.strip() == "supabase local development setup is running."
+        for item in normalized_lines[:6]
+    )
+    has_unlinked_cli_state = any(
+        item.strip() == "Not linked."
+        for item in normalized_lines[:3]
+    )
+    has_local_status_context = (
+        member_name == "supabase-status.txt"
+        and has_local_status_banner
+        and has_unlinked_cli_state
+    )
+    has_local_startup_context = (
+        has_local_startup_banner and has_shared_default_warning
+    )
+    has_local_cli_context = has_local_startup_context or has_local_status_context
     has_hosted_project_url = bool(
         re.search(r"https?://[A-Za-z0-9-]+\.supabase\.co\b", "\n".join(normalized_lines), re.I)
     )
@@ -970,8 +990,7 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
         and has_local_project_url
         and has_database_heading
         and has_local_database_url
-        and has_local_startup_banner
-        and has_shared_default_warning
+        and has_local_cli_context
         and not has_hosted_project_url
         and not has_other_secret_rows
     ):
@@ -980,9 +999,10 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
             "verdict": "LOCAL_EPHEMERAL_NOT_HOSTED",
             "rationale": (
                 "The exact key-row value matches the reviewed SHA-256 fingerprint of the local "
-                "Supabase CLI shared default. Its bounded startup block contains the CLI local-start "
-                "banner, loopback Project URL and database URL, Authentication Keys heading, and "
-                "shared-default warning; no hosted Supabase project URL appears in the inspected file."
+                "Supabase CLI shared default. The inspected file contains either the strict "
+                "supabase start banner plus shared-default warning, or the exact unlinked "
+                "supabase-status.txt banner; both require loopback Project URL and database URL "
+                "rows, Authentication Keys heading, and no hosted Supabase project URL."
             ),
         }
     return None
@@ -1194,7 +1214,7 @@ def _context_classification(finding: dict[str, Any], exposure: Path,
         return None
     line_text = file_lines[line_number - 1]
     if rule_id == "supabase-secret-key":
-        return _local_supabase_key_evidence(rule_id, line_text, file_lines, line_number)
+        return _local_supabase_key_evidence(\n            rule_id, line_text, file_lines, line_number, source.get("member", "")\n        )
     if rule_id == "generic-api-key":
         return _classify_known_generic_line(source.get("member", ""), line_text)
     return None

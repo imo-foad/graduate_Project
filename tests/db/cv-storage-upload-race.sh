@@ -472,9 +472,11 @@ P "create schema issue18_storage_race;
      if new.bucket_id = 'cv-documents' and new.name = '$UPLOAD_PATH' then
        raise log 'ISSUE18_TEST_UPLOAD_AFTER_INSERT_TRIGGER_REACHED';
        insert into issue18_storage_race.upload_first_insert_events(storage_path, backend_pid, txid)
-       values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current());
-       perform pg_catalog.pg_advisory_lock($UPLOAD_BARRIER);
-       perform pg_catalog.pg_advisory_unlock($UPLOAD_BARRIER);
+       values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
+       on conflict (storage_path) do nothing;
+       -- Transaction-scoped: released by the upload's own COMMIT/ROLLBACK, so a cancelled
+       -- statement can never leave a session lock behind in the API's pooled connection.
+       perform pg_catalog.pg_advisory_xact_lock($UPLOAD_BARRIER);
      end if;
      return new;
    end
@@ -484,8 +486,10 @@ P "create schema issue18_storage_race;
    for each row execute function issue18_storage_race.pause_storage_insert();" >/dev/null
 
 start_barrier "$UPLOAD_BARRIER" "UPLOAD_BARRIER_READY"
+RACE_START_MS="$(date +%s%3N)"
 upload_in_background "$UPLOAD_PATH" "upload-first"
 wait_for_storage_insert_lock_wait "$UPLOAD_BARRIER" "UPLOAD_BARRIER" "upload-first Storage API INSERT pauses inside test trigger"
+UPLOAD_WAIT_MS=$(( $(date +%s%3N) - RACE_START_MS ))
 
 PGAPPNAME="issue18-storage-delete-after-upload" psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 \
   >"$TMP/delete-after-upload.log" 2>&1 <<SQL &
@@ -501,6 +505,7 @@ SQL
 DELETE_PID=$!
 wait_for_app_lock_wait "issue18-storage-delete-after-upload" "$TMP/delete-after-upload.log" "$UPLOAD_PATH_LOCK" "UPLOAD_PATH_LOCK" "upload-first metadata DELETE waits on production path lock"
 release_barrier "UPLOAD_BARRIER_RELEASED"
+RACE_RELEASE_MS=$(( $(date +%s%3N) - RACE_START_MS ))
 set +e
 wait "$UPLOAD_PID"; UPLOAD_WAIT_STATUS=$?
 wait "$DELETE_PID"; DELETE_STATUS=$?
@@ -517,7 +522,10 @@ UPLOAD_FIRST_OBJECTS_BEFORE_WORKER="$(P "select count(*) from storage.objects wh
 UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER="$(P "select count(*) from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH' and status = 'PENDING'")"
 UPLOAD_FIRST_METADATA_BEFORE_WORKER="$(P "select count(*) from public.cv_documents where storage_path = '$UPLOAD_PATH'")"
 UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER="$(download_status "$UPLOAD_PATH" "upload-first-before-worker")"
-echo "UPLOAD_FIRST_DIAGNOSTICS http=$UPLOAD_HTTP_STATUS upload_wait=$UPLOAD_WAIT_STATUS delete_exit=$DELETE_STATUS trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS objects=$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER pending_queue=$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER live_metadata=$UPLOAD_FIRST_METADATA_BEFORE_WORKER download=$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER"
+# One line, sanitized and always published by the workflow annotation, so a failing run is diagnosable
+# from the public run page (workflow logs themselves need repository-admin credentials).
+UPLOAD_FIRST_ERROR_BODY="$(tr -d '\n\r' < "$TMP/upload-first.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-300)"
+echo "UPLOAD_FIRST_DIAGNOSTICS http=$UPLOAD_HTTP_STATUS upload_wait=$UPLOAD_WAIT_STATUS delete_exit=$DELETE_STATUS trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS objects=$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER pending_queue=$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER live_metadata=$UPLOAD_FIRST_METADATA_BEFORE_WORKER download=$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER wait_ms=$UPLOAD_WAIT_MS release_ms=$RACE_RELEASE_MS body=${UPLOAD_FIRST_ERROR_BODY:-<empty>}"
 check "upload-first INSERT reaches and commits the post-RLS AFTER INSERT trigger" "1" "$UPLOAD_FIRST_TRIGGER_EVENTS"
 check "upload-first Storage API request commits after winning the path lock" "1" \
   "$(case "$UPLOAD_HTTP_STATUS" in 200|201) echo 1 ;; *) echo 0 ;; esac)"

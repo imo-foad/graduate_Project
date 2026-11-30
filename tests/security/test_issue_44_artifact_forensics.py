@@ -378,7 +378,7 @@ class ArtifactForensicsTests(unittest.TestCase):
                 item["reason"] == "unsupported-nested-archive-format"
                 for item in state.incomplete
             ))
-            self.assertEqual(state.manifest, [])
+            self.assertEqual(state.manifest, {})
 
     def test_pdf_text_is_extracted_and_mapped_for_gitleaks(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -424,7 +424,7 @@ class ArtifactForensicsTests(unittest.TestCase):
                 item["reason"] == "pdf-has-no-extractable-text-no-ocr"
                 for item in state.incomplete
             ))
-            self.assertEqual(state.manifest, [])
+            self.assertEqual(state.manifest, {})
 
     def test_inventory_rejects_missing_or_duplicate_items(self):
         with self.assertRaises(MODULE.ForensicsError):

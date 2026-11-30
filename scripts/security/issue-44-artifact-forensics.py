@@ -4,7 +4,7 @@
 Unsafe ZIP paths are quarantined under generated names and their bytes are scanned.
 Any archive/member that cannot be completely inspected fails closed as INCOMPLETE.
 """
-import json, os, re, shutil, stat, subprocess, sys, time
+import codecs, json, os, re, shutil, stat, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 import urllib.error, urllib.request, zipfile
 from pathlib import Path, PurePosixPath

@@ -218,7 +218,160 @@ Read current registrations from `/rest/v1/event_registrations`, and their append
 
 Upload CV files only to the private `cv-documents` bucket under `<uid>/<filename>.pdf|docx` (maximum 5 MB), then create the caller-owned `cv_documents` metadata. Do not make the bucket public.
 
-Call `POST /functions/v1/parse-cv` with `{ "cv_document_id": "<uuid>" }`. Digital-text PDF and DOCX parsing is supported. Scanned/image-only PDFs requiring OCR are not supported in the current scope. PDF text is reconstructed from positioned text runs, so a two-column CV is read column by column and an employer/title gap is kept as a separate field instead of being merged; DOCX tables keep each cell boundary. Arabic diacritics, tatweel and punctuation are normalized for skill matching while the stored suggestion text is preserved. Extracted suggestions stay `PENDING` until the graduate explicitly reviews/accepts/rejects them; never treat extraction as verified profile data automatically. Extraction quality is measured only on a curated synthetic corpus: do not present parser output as guaranteed-correct for real CVs, and keep OCR out of scope until the product owner approves a privacy-safe approach. Review/adjust/reject pending suggestions using `POST /rest/v1/rpc/review_cv_suggestions` where available. The legacy skill-only `POST /rest/v1/rpc/confirm_cv_suggestions` accepts `p_confirm` and `p_reject` arrays; only confirmed suggestions become graduate profile skills.
+Digital-text PDF and DOCX parsing is supported. Scanned/image-only PDFs requiring OCR are not supported in the current scope. PDF text is reconstructed from positioned text runs, so a two-column CV is read column by column and an employer/title gap is kept as a separate field instead of being merged; DOCX tables keep each cell boundary. Arabic diacritics, tatweel and punctuation are normalized for skill matching while the stored suggestion text is preserved. Extraction quality is measured only on a curated synthetic corpus: do not present parser output as guaranteed-correct for real CVs, and keep OCR out of scope until the product owner approves a privacy-safe approach.
+
+### 8.1 CV parser request and response
+
+The endpoint accepts exactly one field. `cv_document_id` must be a `cv_documents` row owned by the caller; the storage object must sit under the caller's own `<uid>/` prefix.
+
+```http
+POST {SUPABASE_URL}/functions/v1/parse-cv
+apikey: <anon key>
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "cv_document_id": "8b6f0f4e-2a3d-4c58-9d7e-1f2a3b4c5d6e" }
+```
+
+Only a `PENDING` or `FAILED` document can be parsed. A repeated call on a parsed document returns `409 CV_ALREADY_PARSED`; a concurrent call returns `409 CV_ALREADY_PROCESSING`.
+
+A successful `200` response contains exactly these fields:
+
+```json
+{
+  "cv_document_id": "8b6f0f4e-2a3d-4c58-9d7e-1f2a3b4c5d6e",
+  "status": "DONE",
+  "suggestions_count": 4,
+  "suggestion_counts": {
+    "skills": 1,
+    "experience": 1,
+    "certifications": 1,
+    "courses": 1
+  },
+  "suggestions": [
+    {
+      "kind": "SKILL",
+      "payload": { "skill_id": "KOTLIN", "matched_term": "Kotlin" }
+    },
+    {
+      "kind": "EXPERIENCE",
+      "payload": {
+        "company_name": "Nile Digital Labs",
+        "job_title": "Backend Intern",
+        "description": "Built REST endpoints and maintained test fixtures.",
+        "start_date": "2024-01-01",
+        "end_date": "2024-08-31",
+        "is_current": false,
+        "raw_text": "Backend Intern | Nile Digital Labs | Jan 2024 - Aug 2024",
+        "confidence": 1
+      }
+    },
+    {
+      "kind": "CERTIFICATION",
+      "payload": {
+        "title": "AWS Certified Cloud Practitioner",
+        "issuer": "Amazon Web Services",
+        "issue_date": "2024-01-01",
+        "raw_text": "AWS Certified Cloud Practitioner | Amazon Web Services | 2024",
+        "confidence": 0.9
+      }
+    },
+    {
+      "kind": "COURSE",
+      "payload": {
+        "title": "Advanced TypeScript",
+        "issuer": "Coursera",
+        "issue_date": "2023-01-01",
+        "duration": "8 weeks",
+        "raw_text": "Advanced TypeScript | Coursera | 2023 | 8 weeks",
+        "confidence": 0.9
+      }
+    }
+  ],
+  "confirmation_required": true,
+  "review_rpc": "review_cv_suggestions",
+  "extraction_mode": "local_dictionary_and_section_rules"
+}
+```
+
+- `status` is `DONE`; the document is marked parsed only after its suggestions are stored.
+- `suggestions_count` is the number of suggestion rows persisted and equals the length of `suggestions` (the combined list is capped at 200).
+- `suggestion_counts` reports the parser's per-kind extraction counts. The keys are exactly `skills`, `experience`, `certifications` and `courses`; `experience` is singular while the other two are plural.
+- `confirmation_required` is always `true`.
+- `review_rpc` is always `review_cv_suggestions`.
+- `extraction_mode` is always `local_dictionary_and_section_rules` (local dictionary matching plus section rules; no external model and no OCR).
+- `suggestions` carries no database id. Read the ids from `cv_suggestions` before reviewing them.
+
+### 8.2 Suggestion kinds and payloads
+
+Only the four kinds below are produced. `PROJECT` is not a CV parser suggestion kind, and parsed projects, education entries and OCR text are never returned as suggestions.
+
+| kind | Required payload fields | Optional payload fields |
+|---|---|---|
+| `SKILL` | `skill_id`, `matched_term` | none |
+| `EXPERIENCE` | `raw_text`, `confidence` | `company_name`, `job_title`, `description`, `start_date`, `end_date`, `is_current` |
+| `CERTIFICATION` | `title`, `raw_text`, `confidence` | `issuer`, `issue_date`, `duration`, `reference_url` |
+| `COURSE` | `title`, `raw_text`, `confidence` | `issuer`, `issue_date`, `duration`, `reference_url` |
+
+- `skill_id` is an existing `skills.id` from the read-only skills dictionary (a text id such as `KOTLIN`), not a UUID. `matched_term` is the preserved term that matched, at most 160 characters.
+- `EXPERIENCE` omits `company_name`/`job_title` instead of guessing when the header is ambiguous. `start_date`/`end_date` are `YYYY-MM-DD`; `is_current` is present only when a start date was found. `confidence` is between 0 and 1.
+- `CERTIFICATION` and `COURSE` share the same payload shape. `duration` is the duration text the parser found (for example `8 weeks`), `reference_url` is at most 500 characters.
+- `raw_text` is the source excerpt the parser used, capped at 2000 characters for `EXPERIENCE` and 1500 for `CERTIFICATION`/`COURSE`.
+
+### 8.3 Review workflow
+
+Parsing never writes to the graduate profile: no skill, career history row, certification or course is created, and the graduate must confirm each item. The parser does not auto-confirm or auto-save anything.
+
+1. Parse the document and keep the returned suggestions for display.
+2. Read the persisted rows to obtain the ids:
+
+```
+GET /rest/v1/cv_suggestions?select=id,kind,payload,status&cv_document_id=eq.<cv_document_id>
+```
+
+3. Send the graduate's decisions to the RPC named by `review_rpc`:
+
+```http
+POST {SUPABASE_URL}/rest/v1/rpc/review_cv_suggestions
+apikey: <anon key>
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "p_decisions": [
+    { "id": "<cv_suggestions.id>", "status": "CONFIRMED" },
+    { "id": "<cv_suggestions.id>", "status": "REJECTED" }
+  ]
+}
+```
+
+The response is `{ "confirmed": 1, "rejected": 1 }`. Send at most 100 decisions per call; reviewing the rest in a later call is supported, and an item left untouched stays `PENDING`. Each decision may include a corrected `payload` object instead of accepting the stored extraction.
+
+- `CONFIRMED` `SKILL` adds a graduate skill; `EXPERIENCE` adds a career history entry; `CERTIFICATION` adds a certification; `COURSE` adds a course. All are stored with `source=CV_CONFIRMED`.
+- A `CONFIRMED` `EXPERIENCE` needs non-blank `company_name`, `job_title` and a `YYYY-MM-DD` `start_date` (plus `end_date` unless `is_current` is true), otherwise the call returns `422 CV_EXPERIENCE_NEEDS_REVIEW`. An existing current job returns `409 CURRENT_JOB_CONFLICT`. An end date before the start date returns `422 INVALID_CV_DATE_RANGE`.
+- A `CONFIRMED` `CERTIFICATION` or `COURSE` needs a non-blank `title`, otherwise `422 CV_CREDENTIAL_NEEDS_REVIEW`.
+- A decision for an item the caller does not own, or one that is no longer `PENDING`, returns `404 CV_SUGGESTION_NOT_FOUND`.
+
+The legacy skill-only `POST /rest/v1/rpc/confirm_cv_suggestions` accepts `p_confirm` and `p_reject` arrays of suggestion ids. It confirms only `SKILL` suggestions and silently ignores the other kinds, so it is not a substitute for `review_cv_suggestions`; only use it for an existing skill-only flow.
+
+### 8.4 CV parser errors and limits
+
+| HTTP | Codes |
+|---|---|
+| 400 | `INVALID_REQUEST` |
+| 401 | `UNAUTHENTICATED` |
+| 403 | `ACCOUNT_UNAVAILABLE` |
+| 404 | `CV_DOCUMENT_NOT_FOUND` |
+| 405 | `METHOD_NOT_ALLOWED` |
+| 409 | `CV_ALREADY_PROCESSING`, `CV_ALREADY_PARSED` |
+| 413 | `CV_DOCUMENT_TOO_LARGE` |
+| 422 | `CV_FILE_TYPE_MISMATCH`, `CV_SIZE_MISMATCH`, `CV_INVALID_FILE`, `CV_NO_TEXT_FOUND`, `CV_TOO_MANY_PAGES`, `INVALID_CV_SUGGESTIONS`, `CV_SKILL_NOT_FOUND` |
+| 429 | `RATE_LIMIT_EXCEEDED` |
+| 500 | `CV_LOOKUP_FAILED`, `CV_PROCESSING_CLAIM_FAILED`, `CV_FINALIZATION_FAILED`, `CV_PROCESSING_FAILED`, `SERVER_CONFIGURATION_ERROR` |
+| 502 | `CV_DOWNLOAD_FAILED` |
+| 503 | `RATE_LIMIT_UNAVAILABLE` |
+
+The endpoint also enforces: 5 MB maximum size, `pdf` or `docx` file type, storage path under `<uid>/`, at most 40 PDF pages, and digital text only (a text-empty PDF returns `422 CV_NO_TEXT_FOUND` and marks the document `FAILED`, which may be parsed again after the file is replaced). A `429` carries `retry_after_seconds` in the body and the same value in the `Retry-After` header.
 
 Delete CV metadata using `POST /rest/v1/rpc/delete_cv_document`, not a direct table DELETE. This queues a durable server-side Storage-object cleanup. The operator-only `cleanup-cv-objects` worker removes bytes through the Storage API and records DONE/FAILED for retry/reconciliation. A FAILED row follows bounded exponential backoff (60 seconds doubling, capped at 30 minutes); abandoned 15-minute worker leases are recovered and reclaimed transactionally. After ten unsuccessful claims, a row remains visible as exhausted until an operator explicitly requeues it. Every `storage_path` that enters the private cleanup queue becomes a permanent tombstone: PENDING, PROCESSING, FAILED and DONE paths cannot be registered again, and CV metadata writes/deletions are serialized with queue insertion by transaction-scoped advisory locks. Every replacement CV must use a fresh unique Storage path. The reconciliation report separates retry-ready, retry-scheduled and exhausted rows. Never call the worker with a user token and never grant the app service-role access.
 

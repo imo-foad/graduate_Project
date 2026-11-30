@@ -529,6 +529,254 @@ components:
           type: integer
         code:
           type: string
+    CvParseResponse:
+      type: object
+      additionalProperties: false
+      description: 'Successful `parse-cv` body. Every extracted suggestion is persisted as PENDING; nothing is
+        written to the graduate profile by parsing.'
+      required:
+      - cv_document_id
+      - status
+      - suggestions_count
+      - suggestion_counts
+      - suggestions
+      - confirmation_required
+      - review_rpc
+      - extraction_mode
+      properties:
+        cv_document_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [DONE]
+        suggestions_count:
+          type: integer
+          minimum: 0
+          maximum: 200
+          description: Number of suggestion rows persisted for this document; equal to the length of `suggestions`
+            because the parser caps the combined list at 200.
+        suggestion_counts:
+          type: object
+          additionalProperties: false
+          description: 'Per-kind extraction counts reported by the parser before the 200-suggestion cap. The keys are
+            the implementation''s own and are deliberately asymmetric: `experience` is singular while `certifications`
+            and `courses` are plural.'
+          required: [skills, experience, certifications, courses]
+          properties:
+            skills: { type: integer, minimum: 0 }
+            experience: { type: integer, minimum: 0 }
+            certifications: { type: integer, minimum: 0 }
+            courses: { type: integer, minimum: 0 }
+        suggestions:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CvParseSuggestion'
+        confirmation_required:
+          type: boolean
+          enum: [true]
+        review_rpc:
+          type: string
+          enum: [review_cv_suggestions]
+        extraction_mode:
+          type: string
+          enum: [local_dictionary_and_section_rules]
+    CvParseSuggestion:
+      description: 'One extracted CV suggestion. `kind` discriminates the payload. Only SKILL, EXPERIENCE,
+        CERTIFICATION and COURSE are produced; PROJECT, OCR text and any other kind are not parser output.'
+      oneOf:
+      - $ref: '#/components/schemas/CvSkillSuggestion'
+      - $ref: '#/components/schemas/CvExperienceSuggestion'
+      - $ref: '#/components/schemas/CvCertificationSuggestion'
+      - $ref: '#/components/schemas/CvCourseSuggestion'
+      discriminator:
+        propertyName: kind
+        mapping:
+          SKILL: '#/components/schemas/CvSkillSuggestion'
+          EXPERIENCE: '#/components/schemas/CvExperienceSuggestion'
+          CERTIFICATION: '#/components/schemas/CvCertificationSuggestion'
+          COURSE: '#/components/schemas/CvCourseSuggestion'
+    CvSkillSuggestion:
+      type: object
+      additionalProperties: false
+      required: [kind, payload]
+      properties:
+        kind: { type: string, enum: [SKILL] }
+        payload:
+          $ref: '#/components/schemas/CvSkillPayload'
+    CvSkillPayload:
+      type: object
+      additionalProperties: false
+      required: [skill_id, matched_term]
+      properties:
+        skill_id:
+          type: string
+          minLength: 1
+          description: Existing `skills.id` from the read-only skills dictionary. It is a text identifier
+            such as `KOTLIN`, not a UUID.
+        matched_term:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: The dictionary term that matched, preserved from the CV text.
+    CvExperienceSuggestion:
+      type: object
+      additionalProperties: false
+      required: [kind, payload]
+      properties:
+        kind: { type: string, enum: [EXPERIENCE] }
+        payload:
+          $ref: '#/components/schemas/CvExperiencePayload'
+    CvExperiencePayload:
+      type: object
+      additionalProperties: false
+      description: 'Extracted work experience. The parser never guesses an ambiguous employer/title pair, so
+        `company_name` and `job_title` are optional here even though `review_cv_suggestions` requires both (plus
+        `start_date`) before an EXPERIENCE decision can be CONFIRMED.'
+      required: [raw_text, confidence]
+      properties:
+        company_name:
+          type: string
+          maxLength: 200
+        job_title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 1200
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        is_current:
+          type: boolean
+        raw_text:
+          type: string
+          maxLength: 2000
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    CvCertificationSuggestion:
+      type: object
+      additionalProperties: false
+      required: [kind, payload]
+      properties:
+        kind: { type: string, enum: [CERTIFICATION] }
+        payload:
+          $ref: '#/components/schemas/CvCertificationPayload'
+    CvCertificationPayload:
+      type: object
+      additionalProperties: false
+      description: 'Extracted certification or licence. Confirming it adds a `certifications` row with
+        `source=CV_CONFIRMED`.'
+      required: [title, raw_text, confidence]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        issuer:
+          type: string
+          maxLength: 200
+        issue_date:
+          type: string
+          format: date
+        duration:
+          type: string
+        reference_url:
+          type: string
+          maxLength: 500
+        raw_text:
+          type: string
+          maxLength: 1500
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    CvCourseSuggestion:
+      type: object
+      additionalProperties: false
+      required: [kind, payload]
+      properties:
+        kind: { type: string, enum: [COURSE] }
+        payload:
+          $ref: '#/components/schemas/CvCoursePayload'
+    CvCoursePayload:
+      type: object
+      additionalProperties: false
+      description: 'Extracted course or training entry. Confirming it adds a `courses` row with
+        `source=CV_CONFIRMED`; `issuer` becomes its provider and `issue_date` its completion date.'
+      required: [title, raw_text, confidence]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        issuer:
+          type: string
+          maxLength: 200
+        issue_date:
+          type: string
+          format: date
+        duration:
+          type: string
+        reference_url:
+          type: string
+          maxLength: 500
+        raw_text:
+          type: string
+          maxLength: 1500
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    CvParseError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum:
+          - INVALID_REQUEST
+          - UNAUTHENTICATED
+          - ACCOUNT_UNAVAILABLE
+          - METHOD_NOT_ALLOWED
+          - CV_DOCUMENT_NOT_FOUND
+          - CV_ALREADY_PROCESSING
+          - CV_ALREADY_PARSED
+          - CV_DOCUMENT_TOO_LARGE
+          - CV_FILE_TYPE_MISMATCH
+          - CV_SIZE_MISMATCH
+          - CV_INVALID_FILE
+          - CV_NO_TEXT_FOUND
+          - CV_TOO_MANY_PAGES
+          - INVALID_CV_SUGGESTIONS
+          - CV_SKILL_NOT_FOUND
+          - CV_DOWNLOAD_FAILED
+          - CV_PROCESSING_FAILED
+          - CV_FINALIZATION_FAILED
+          - CV_LOOKUP_FAILED
+          - CV_PROCESSING_CLAIM_FAILED
+          - SERVER_CONFIGURATION_ERROR
+          - RATE_LIMIT_EXCEEDED
+          - RATE_LIMIT_UNAVAILABLE
+        retry_after_seconds:
+          type: integer
+          minimum: 0
+          description: Present only with `429 RATE_LIMIT_EXCEEDED`; the same value is returned in the
+            `Retry-After` header. The document stays parseable and no quota is consumed twice.
+    CvReviewResult:
+      type: object
+      additionalProperties: false
+      required: [confirmed, rejected]
+      properties:
+        confirmed: { type: integer, minimum: 0 }
+        rejected: { type: integer, minimum: 0 }
   responses:
     BusinessError:
       description: >-
@@ -630,7 +878,15 @@ paths:
           description: OK
   /rest/v1/rpc/review_cv_suggestions:
     post:
-      summary: Review extracted CV suggestions; only CONFIRMED items enter the graduate profile
+      summary: Review extracted CV suggestions of all four kinds; only CONFIRMED items enter the graduate profile
+      description: >
+        Decisions target `cv_suggestions` rows the caller owns and that are still PENDING; their ids come from
+        `GET /rest/v1/cv_suggestions`, because `parse-cv` returns the extracted payloads without database ids.
+        A decision may omit `payload` to accept the stored extraction, or send a corrected object. CONFIRMED
+        SKILL creates a graduate skill, EXPERIENCE appends career history, CERTIFICATION adds a certification
+        and COURSE adds a course, all with `source=CV_CONFIRMED`. REJECTED decisions write nothing to the
+        profile. The call is per-item transactional: a failing decision aborts the whole call and no item is
+        left half-reviewed. At most 100 decisions per call.
       requestBody:
         required: true
         content:
@@ -641,16 +897,32 @@ paths:
               properties:
                 p_decisions:
                   type: array
+                  maxItems: 100
                   items:
                     type: object
+                    additionalProperties: false
                     required: [id, status]
                     properties:
-                      id: { type: string, format: uuid }
+                      id:
+                        type: string
+                        format: uuid
+                        description: '`cv_suggestions.id`, owned by the caller and still PENDING.'
                       status: { type: string, enum: [CONFIRMED, REJECTED] }
-                      payload: { type: object, description: Optional corrected extraction payload }
+                      payload:
+                        type: object
+                        description: Optional corrected extraction payload for this kind; when omitted the stored
+                          payload is used. A CONFIRMED EXPERIENCE still needs company_name, job_title and
+                          start_date, a CERTIFICATION/COURSE still needs a non-blank title.
       responses:
-        '200': { description: Confirmed and rejected counts }
-        '422': { description: Incomplete or invalid reviewed data }
+        '200':
+          description: Confirmed and rejected counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvReviewResult' }
+        '404': { description: 'CV_SUGGESTION_NOT_FOUND: not owned by the caller or no longer PENDING' }
+        '409': { description: 'CURRENT_JOB_CONFLICT: confirming a current EXPERIENCE would create a second current job' }
+        '422': { description: 'INVALID_CV_DECISIONS, CV_SKILL_NOT_FOUND, CV_EXPERIENCE_NEEDS_REVIEW,
+            CV_CREDENTIAL_NEEDS_REVIEW or INVALID_CV_DATE_RANGE' }
   /rest/v1/rpc/get_career_market_insights:
     post:
       summary: Return aggregate skill demand from active platform jobs and this graduate's gaps
@@ -1665,7 +1937,12 @@ paths:
           description: text[] of failed requirements
   /rest/v1/rpc/confirm_cv_suggestions:
     post:
-      summary: Confirm/reject pending CV skill suggestions (nothing is saved without this call)
+      summary: Legacy skill-only confirmation for pending CV suggestions (nothing is saved without a review call)
+      description: >
+        Kept for compatibility with the legacy skill-only flow. It confirms only PENDING suggestions whose kind
+        is SKILL and whose skill_id exists in the skills dictionary; EXPERIENCE, CERTIFICATION and COURSE rows
+        are ignored by this RPC. New clients must review every kind through `review_cv_suggestions`, which is
+        the `review_rpc` returned by `parse-cv`.
       requestBody:
         content:
           application/json:
@@ -1687,6 +1964,9 @@ paths:
       responses:
         '200':
           description: '{confirmed, rejected}'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvReviewResult' }
   /rest/v1/rpc/get_my_insights:
     post:
       summary: Personal insights for the caller only
@@ -1899,7 +2179,7 @@ paths:
     # private Storage object is recorded in the durable cleanup ledger.
   /rest/v1/cv_suggestions:
     get:
-      summary: Pending/decided CV skill suggestions (confirm via RPC)
+      summary: Own PENDING/CONFIRMED/REJECTED CV suggestions of every kind (review via RPC)
       responses: *id001
   /rest/v1/job_details:
     get:
@@ -2297,11 +2577,16 @@ paths:
 
   /functions/v1/parse-cv:
     post:
-      summary: Parse the authenticated graduate's own private PDF/DOCX and create pending skill suggestions
+      summary: Parse the authenticated graduate's own private PDF/DOCX into PENDING, reviewable CV suggestions
       description: >
-        The caller supplies only the CV document id. Ownership is derived from the verified JWT.
-        Digital-text PDFs and DOCX are supported, up to 5 MB. Scanned/image-only PDFs requiring OCR
-        are not supported in this version. Extracted skills remain pending until confirm_cv_suggestions is called.
+        The caller supplies only the CV document id; ownership and the storage prefix are derived from the
+        verified JWT. Digital-text PDF and DOCX files up to 5 MB are supported, and a PDF with more than 40
+        pages is rejected. Scanned/image-only PDFs requiring OCR are not supported. `suggestions` is the exact
+        list that was persisted, and every item stays PENDING: parsing never writes graduate_skills,
+        career_history, certifications or courses. Read the persisted suggestion ids from
+        `GET /rest/v1/cv_suggestions?cv_document_id=eq.<uuid>` and decide them with
+        `POST /rest/v1/rpc/review_cv_suggestions` (the returned `review_rpc`). The legacy skill-only
+        `POST /rest/v1/rpc/confirm_cv_suggestions` remains available for PENDING SKILL suggestions only.
       requestBody:
         required: true
         content:
@@ -2316,32 +2601,76 @@ paths:
                   format: uuid
       responses:
         '200':
-          description: CV parsed; extracted skills are pending graduate confirmation
+          description: CV parsed; every extracted suggestion is persisted as PENDING for graduate review
           content:
             application/json:
               schema:
-                type: object
-                required: [cv_document_id, status, suggestions_count, suggestions, confirmation_required, extraction_mode]
-                properties:
-                  cv_document_id: { type: string, format: uuid }
-                  status: { type: string, enum: [DONE] }
-                  suggestions_count: { type: integer, minimum: 0 }
-                  confirmation_required: { type: boolean, enum: [true] }
-                  extraction_mode: { type: string, enum: [dictionary_text_match] }
-                  suggestions:
-                    type: array
-                    items:
-                      type: object
-                      required: [skill_id, matched_term]
-                      properties:
-                        skill_id: { type: string }
-                        matched_term: { type: string }
-        '400': { description: Invalid request body }
-        '401': { description: Missing or invalid JWT }
-        '404': { description: CV document not found or not owned by caller }
-        '405': { description: Method not allowed }
-        '409': { description: CV is already processing or has already been parsed }
-        '413': { description: CV exceeds the 5 MB limit }
-        '422': { description: 'Unsupported, malformed, mismatched, or text-empty CV file' }
-        '500': { description: Internal processing failure }
-        '502': { description: Private Storage download failed }
+                $ref: '#/components/schemas/CvParseResponse'
+        '400':
+          description: 'INVALID_REQUEST: the body is not exactly {cv_document_id: <uuid>}'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '401':
+          description: 'UNAUTHENTICATED: missing or invalid JWT'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '403':
+          description: 'ACCOUNT_UNAVAILABLE: the account is inactive or banned'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '404':
+          description: 'CV_DOCUMENT_NOT_FOUND: no such CV owned by the caller, or its storage_path is not under
+            the caller folder'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '405':
+          description: 'METHOD_NOT_ALLOWED: only POST is accepted'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '409':
+          description: 'CV_ALREADY_PROCESSING or CV_ALREADY_PARSED: the document is not PENDING or FAILED'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '413':
+          description: 'CV_DOCUMENT_TOO_LARGE: the metadata size or the downloaded bytes exceed 5 MB'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '422':
+          description: 'CV_FILE_TYPE_MISMATCH, CV_SIZE_MISMATCH, CV_INVALID_FILE, CV_NO_TEXT_FOUND,
+            CV_TOO_MANY_PAGES, INVALID_CV_SUGGESTIONS or CV_SKILL_NOT_FOUND'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '429':
+          description: 'RATE_LIMIT_EXCEEDED: the CV_PARSE quota is exhausted; retry after retry_after_seconds'
+          headers:
+            Retry-After:
+              description: Same value as retry_after_seconds, in seconds.
+              schema: { type: integer, minimum: 0 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '500':
+          description: 'CV_LOOKUP_FAILED, CV_PROCESSING_CLAIM_FAILED, CV_FINALIZATION_FAILED,
+            CV_PROCESSING_FAILED or SERVER_CONFIGURATION_ERROR'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '502':
+          description: 'CV_DOWNLOAD_FAILED: the private Storage download failed'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }
+        '503':
+          description: 'RATE_LIMIT_UNAVAILABLE: the rate-limit RPC is unavailable; the document is restored to
+            its previous state'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvParseError' }

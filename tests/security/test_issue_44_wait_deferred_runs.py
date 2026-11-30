@@ -1,6 +1,10 @@
 """Offline tests for the deferred Actions run waiter."""
 import importlib.util
+import io
+import json
 import unittest
+import urllib.error
+from unittest import mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/security/issue-44-wait-deferred-runs.py"
@@ -47,6 +51,49 @@ class DeferredRunWaiterTests(unittest.TestCase):
 
     def test_empty_deferred_id_list_is_valid(self):
         self.assertEqual(MODULE.parse_required_ids(""), [])
+
+    def test_secondary_rate_limit_403_retries_and_recovers(self):
+        response = io.BytesIO(json.dumps({"total_count": 0, "workflow_runs": []}).encode())
+        response.status = 200
+        rate_limit = urllib.error.HTTPError(
+            "https://api.github.com/example", 403, "secondary rate limit",
+            {"Retry-After": "2"}, None,
+        )
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "synthetic-test-token"}):
+            with mock.patch.object(MODULE.urllib.request, "urlopen", side_effect=[rate_limit, response]) as request:
+                with mock.patch.object(MODULE.time, "sleep") as sleep:
+                    payload = MODULE.api_json_with_retry("https://api.github.com/example")
+        self.assertEqual(payload["total_count"], 0)
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(2)
+
+    def test_permission_403_without_rate_limit_metadata_fails_without_retry(self):
+        forbidden = urllib.error.HTTPError(
+            "https://api.github.com/example", 403, "forbidden", {}, None,
+        )
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "synthetic-test-token"}):
+            with mock.patch.object(MODULE.urllib.request, "urlopen", side_effect=forbidden) as request:
+                with mock.patch.object(MODULE.time, "sleep") as sleep:
+                    with self.assertRaisesRegex(MODULE.DeferredRunError, "http=403"):
+                        MODULE.api_json_with_retry("https://api.github.com/example")
+        request.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_rate_limit_429_retries_with_retry_after(self):
+        response = io.BytesIO(json.dumps({"total_count": 0, "workflow_runs": []}).encode())
+        response.status = 200
+        limited = urllib.error.HTTPError(
+            "https://api.github.com/example", 429, "rate limited",
+            {"Retry-After": "3"}, None,
+        )
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "synthetic-test-token"}):
+            with mock.patch.object(MODULE.urllib.request, "urlopen", side_effect=[limited, response]) as request:
+                with mock.patch.object(MODULE.time, "sleep") as sleep:
+                    payload = MODULE.api_json_with_retry("https://api.github.com/example")
+        self.assertEqual(payload["total_count"], 0)
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(3)
+
 
 
 if __name__ == "__main__":

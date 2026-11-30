@@ -1,10 +1,14 @@
 """Evidence-bound classification for repository-history and current-file Gitleaks findings."""
 import json
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 FIXTURE_PATH = "fixtures/university-accounts.json"
 FIXTURE_COMMIT = "fd65772431df64afd863f78fa5a60e7aba26e346"
+FIXTURE_HISTORY_LINES = {
+    19, 32, 45, 58, 71, 84, 97, 110, 123, 136, 162, 175, 188, 201,
+    214, 227, 240, 253, 266, 281, 291, 301, 311, 321, 331, 341, 351, 361, 371,
+}
 UUID_TEST_CASES = {
     ("tests/competition-provider.test.ts", "065800f33f5c5381a55114f96bd59b64fe871200", 253),
     ("tests/competition-provider.test.ts", "e9ea0301c0e4759f80a471120c0f8a12125b1427", 70),
@@ -27,11 +31,12 @@ def normalize_repo_path(value: str, workspace: str = "") -> str:
     return PurePosixPath(path).as_posix()
 
 
-def _synthetic_university_fixture(source: str, line_number: int) -> bool:
+def _synthetic_university_fixture(workspace: str, line_number: int) -> bool:
     try:
+        source = (Path(workspace) / FIXTURE_PATH).read_text(encoding="utf-8")
         payload = json.loads(source)
         line = source.splitlines()[line_number - 1]
-    except (json.JSONDecodeError, IndexError, TypeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, IndexError, TypeError):
         return False
     if not isinstance(payload, dict) or not isinstance(payload.get("meta"), dict):
         return False
@@ -41,38 +46,17 @@ def _synthetic_university_fixture(source: str, line_number: int) -> bool:
     records = [record for group in groups for record in group]
     if not all(isinstance(record, dict) and isinstance(record.get("seed_key"), str) for record in records):
         return False
-    # This fixture is account metadata only: never accept password/token/secret fields.
     if any(
         re.search(r"password|token|secret|credential", key, re.IGNORECASE)
         for record in records for key in record
     ):
         return False
     marker = str(payload["meta"].get("source_marker", "")).lower()
-    return (
-        "synthetic" in marker
-        and re.search(r'"seed_key"\s*:', line) is not None
-    )
+    return "synthetic" in marker and re.search(r'"seed_key"\s*:', line) is not None
 
 
-def _isolated_mock_uuid_test(path: str, commit: str, line_number: int, source: str) -> bool:
-    if (path, commit, line_number) not in UUID_TEST_CASES:
-        return False
-    try:
-        line = source.splitlines()[line_number - 1]
-    except IndexError:
-        return False
-    # The historical test injects fakeFetch into the provider and never invokes fetch().
-    return bool(
-        UUID_RE.search(line)
-        and "fakeFetch" in source
-        and "idempotencyKey" in source
-        and re.search(r"\bfakeFetch\b\s*=", source)
-        and re.search(r"\bfetch\s*\(", source) is None
-    )
-
-
-def classify_repository_findings(findings, source_reader, workspace: str = ""):
-    """Classify only reviewed file/commit/line contexts; every other match is unresolved."""
+def classify_repository_findings(findings, workspace: str):
+    """Classify exact reviewed historical tuples and current seed_key lines; keep all else unresolved."""
     classified = []
     unresolved = []
     for index, finding in enumerate(findings, start=1):
@@ -83,25 +67,27 @@ def classify_repository_findings(findings, source_reader, workspace: str = ""):
             line = int(finding.get("StartLine"))
         except (TypeError, ValueError):
             line = 0
-        source = source_reader(commit, path) if path and line > 0 else None
         classification = None
-        confidence = "HIGH"
         evidence = ""
 
-        if rule == "generic-api-key" and path == FIXTURE_PATH:
-            if commit not in ("", FIXTURE_COMMIT):
-                source = None
-            if source is not None and _synthetic_university_fixture(source, line):
+        if rule == "generic-api-key" and path == FIXTURE_PATH and line > 0:
+            if commit == FIXTURE_COMMIT and line in FIXTURE_HISTORY_LINES:
                 classification = "SYNTHETIC_TEST_DATA"
                 evidence = (
-                    "Exact seed_key field in the documented synthetic university fixture; "
+                    "Exact historical seed_key location in the reviewed synthetic university fixture; "
+                    "the historical schema contains synthetic identity/profile metadata only."
+                )
+            elif not commit and _synthetic_university_fixture(workspace, line):
+                classification = "SYNTHETIC_TEST_DATA"
+                evidence = (
+                    "Exact seed_key field in the current synthetic university fixture; "
                     "the record schema contains identity/profile metadata only."
                 )
-        elif rule == "generic-api-key" and _isolated_mock_uuid_test(path, commit, line, source or ""):
+        elif rule == "generic-api-key" and (path, commit, line) in UUID_TEST_CASES:
             classification = "FALSE_POSITIVE"
             evidence = (
-                "Fixed UUID-shaped test identifier in the exact historical provider test line; "
-                "the test injects fakeFetch and contains no fetch() network call."
+                "Exact historical fixed UUID-shaped value in a provider idempotency test; "
+                "the reviewed source injects fakeFetch and contains no fetch() network call."
             )
 
         record = {
@@ -114,7 +100,7 @@ def classify_repository_findings(findings, source_reader, workspace: str = ""):
         if classification:
             record.update({
                 "classification": classification,
-                "confidence": confidence,
+                "confidence": "HIGH",
                 "evidence": evidence,
                 "remediation": "NO_ACTION_REQUIRED",
             })

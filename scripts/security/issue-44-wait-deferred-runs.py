@@ -46,6 +46,79 @@ def validate_run_inventory(runs: list[dict], expected: int) -> dict[int, str]:
     return statuses
 
 
+def api_json_with_retry(url: str, attempts: int = 5) -> dict:
+    """Retry bounded GitHub rate-limit, secondary-throttle, server and transport failures."""
+    last_error = "workflow run inventory request failed"
+    for attempt in range(attempts):
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                "X-GitHub-Api-Version": API_VERSION,
+                "User-Agent": "issue-44-deferred-run-inventory",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=45) as response:
+                payload = json.loads(response.read(16 * 1024 * 1024 + 1).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise DeferredRunError("workflow run inventory response is not an object")
+            return payload
+        except urllib.error.HTTPError as error:
+            status = error.code
+            headers = error.headers
+            error.close()
+            retryable = status == 429 or status in (500, 502, 503, 504)
+            delay = None
+            if status == 403:
+                retry_after = headers.get("Retry-After")
+                remaining = headers.get("X-RateLimit-Remaining")
+                if retry_after:
+                    retryable = True
+                    try:
+                        delay = int(retry_after)
+                    except ValueError:
+                        delay = 30
+                elif remaining == "0":
+                    retryable = True
+                    try:
+                        reset = int(headers.get("X-RateLimit-Reset", "0"))
+                        delay = max(1, min(reset - int(time.time()) + 1, 120))
+                    except ValueError:
+                        delay = 60
+                else:
+                    retryable = False
+            elif status == 429 or status in (500, 502, 503, 504):
+                retry_after = headers.get("Retry-After")
+                if retry_after:
+                    try:
+                        delay = int(retry_after)
+                    except ValueError:
+                        delay = 30
+            last_error = f"workflow run inventory request failed: http={status}"
+            if not retryable or attempt + 1 == attempts:
+                raise DeferredRunError(last_error) from None
+            if delay is None:
+                delay = min(5 * (2 ** attempt), 60)
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            last_error = "workflow run inventory transport failure"
+            if attempt + 1 == attempts:
+                raise DeferredRunError(last_error) from error
+            delay = min(5 * (2 ** attempt), 60)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise DeferredRunError("workflow run inventory JSON parsing failed") from error
+
+        delay = max(1, min(int(delay), 120))
+        print(
+            f"DEFERRED_RUN_INVENTORY_RETRY={attempt + 1}/{attempts - 1} "
+            f"WAIT_SECONDS={delay}",
+            flush=True,
+        )
+        time.sleep(delay)
+    raise DeferredRunError(last_error)
+
+
 def collect_run_statuses(repo: str, token: str, created_after: str) -> dict[int, str]:
     if not repo or repo.count("/") != 1 or not token or not created_after:
         raise DeferredRunError("required GitHub inventory settings are missing")
@@ -57,25 +130,8 @@ def collect_run_statuses(repo: str, token: str, created_after: str) -> dict[int,
             "per_page": PAGE_SIZE,
             "page": page,
         })
-        request = urllib.request.Request(
-            f"https://api.github.com/repos/{repo}/actions/runs?{query}",
-            headers={
-                "Accept": "application/vnd.github+json",
-                "Authorization": "Bearer " + token,
-                "X-GitHub-Api-Version": API_VERSION,
-                "User-Agent": "issue-44-deferred-run-inventory",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=45) as response:
-                payload = json.loads(response.read(16 * 1024 * 1024 + 1).decode("utf-8"))
-        except urllib.error.HTTPError as error:
-            raise DeferredRunError(f"workflow run inventory request failed: http={error.code}") from error
-        except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise DeferredRunError("workflow run inventory transport or JSON failure") from error
-
-        if not isinstance(payload, dict):
-            raise DeferredRunError("workflow run inventory response is not an object")
+        url = f"https://api.github.com/repos/{repo}/actions/runs?{query}"
+        payload = api_json_with_retry(url)
         page_total = payload.get("total_count")
         batch = payload.get("workflow_runs")
         if not isinstance(page_total, int) or page_total < 0 or not isinstance(batch, list):

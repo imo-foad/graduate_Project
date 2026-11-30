@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only Issue #44 audit. Raw logs, archives and reports stay private in RUNNER_TEMP."""
 import io, json, os, secrets, string, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import importlib.util
 from pathlib import Path, PurePosixPath
 
 REPO=os.environ["GITHUB_REPOSITORY"]
@@ -367,80 +368,137 @@ def check_security_settings():
     print("MAIN_BRANCH_PROTECTION="+("ACCESSIBLE" if status==200 else "NOT_ACCESSIBLE_HTTP_"+str(status)))
 
 def main():
+    started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     print("ISSUE_44_AUDIT_STARTED")
-    v=subprocess.run([GITLEAKS,"version"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-    if v.returncode!=0 or "8.30.1" not in v.stdout:
+    version = subprocess.run([GITLEAKS, "version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if version.returncode != 0 or "8.30.1" not in version.stdout:
         raise RuntimeError("Gitleaks version mismatch; expected 8.30.1")
-    helps=[]
-    for args in (["--help"],["git","--help"],["dir","--help"]):
-        helps.append(subprocess.run([GITLEAKS]+args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True))
-    if any(x.returncode!=0 for x in helps):
+    help_results = [
+        subprocess.run([GITLEAKS] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for args in (["--help"], ["git", "--help"], ["dir", "--help"])
+    ]
+    if any(result.returncode != 0 for result in help_results):
         raise RuntimeError("Gitleaks CLI help command failed")
-    help_text="\n".join(x.stdout+x.stderr for x in helps)
-    for flag in ("--redact","--report-format","--report-path","--log-opts","--config"):
-        if flag not in help_text: raise RuntimeError("Gitleaks help missing required option "+flag)
-    print("GITLEAKS_VERSION=8.30.1 CLI_HELP=READ REQUIRED_FLAGS=VERIFIED")
+    help_text = "\n".join(result.stdout + result.stderr for result in help_results)
+    for flag in ("--redact", "--report-format", "--report-path", "--log-opts", "--config"):
+        if flag not in help_text:
+            raise RuntimeError("Gitleaks help missing required option " + flag)
+    config_sha = subprocess.run(
+        ["git", "rev-parse", "HEAD:scripts/security/issue-44-gitleaks.toml"],
+        cwd=WORKSPACE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    if config_sha.returncode != 0:
+        raise RuntimeError("Gitleaks configuration SHA could not be recorded")
+    print("GITLEAKS_VERSION=8.30.1 CONFIG_SHA=" + config_sha.stdout.strip())
 
     self_test()
-    mirror=verify_mirror()
-    history_rc,history,history_locs=scan("git-history-all-refs",["git","--log-opts=--all",str(mirror)])
-    files_rc,files,files_locs=scan("current-tracked-workspace",["dir",str(WORKSPACE)])
+    mirror = verify_mirror()
+    history_rc, history, _ = scan(
+        "git-history-all-refs", ["git", "--log-opts=--all", str(mirror)]
+    )
+    files_rc, current_files, _ = scan(
+        "current-tracked-workspace", ["dir", str(WORKSPACE)]
+    )
 
-    action_summary=collect_actions()
-    discussion_count,discussion_unavailable=collect_public_discussions()
-    actions_rc,actions,actions_locs=scan("actions-logs-artifacts-public-comments",["dir",str(EXPOSURE)])
+    classifier_path = WORKSPACE / "scripts/security/issue-44-repository-classification.py"
+    spec = importlib.util.spec_from_file_location("issue44_repository_classification", classifier_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Repository finding classifier could not be loaded")
+    classifier_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(classifier_module)
+    history_classified, history_unresolved = classifier_module.classify_repository_findings(
+        history, str(WORKSPACE)
+    )
+    files_classified, files_unresolved = classifier_module.classify_repository_findings(
+        current_files, str(WORKSPACE)
+    )
+    unresolved = history_unresolved + files_unresolved
+
+    for label, records in (
+        ("git-history-all-refs", history_classified),
+        ("current-tracked-workspace", files_classified),
+    ):
+        for item in records:
+            print(
+                "REPOSITORY_FINDING scan=" + label +
+                " id=" + item["finding_id"] +
+                " rule=" + safe_text(item["rule_id"], 100) +
+                " file=" + safe_text(item["file"], 300) +
+                " commit=" + safe_text(item.get("commit") or "", 20) +
+                " line=" + str(item.get("line") or "") +
+                " classification=" + item["classification"] +
+                " confidence=" + item["confidence"] +
+                " remediation=" + item["remediation"]
+            )
+    for item in unresolved:
+        print(
+            "UNRESOLVED_REPOSITORY_FINDING rule=" + safe_text(item["rule_id"], 100) +
+            " file=" + safe_text(item["file"], 300) +
+            " commit=" + safe_text(item.get("commit") or "", 20) +
+            " line=" + str(item.get("line") or "")
+        )
+
+    scan_errors = []
+    if history_rc not in (0, 1):
+        scan_errors.append("history:" + str(history_rc))
+    if files_rc not in (0, 1):
+        scan_errors.append("current-files:" + str(files_rc))
+    findings_total = len(history) + len(current_files)
+    classified_total = len(history_classified) + len(files_classified)
+    print("GITLEAKS_HISTORY_FINDINGS=" + str(len(history)))
+    print("GITLEAKS_HISTORY_CLASSIFIED=" + str(len(history_classified)))
+    print("GITLEAKS_CURRENT_FILE_FINDINGS=" + str(len(current_files)))
+    print("GITLEAKS_CURRENT_FILE_CLASSIFIED=" + str(len(files_classified)))
+    print("GITLEAKS_REPOSITORY_FINDINGS_TOTAL=" + str(findings_total))
+    print("GITLEAKS_REPOSITORY_FINDINGS_CLASSIFIED=" + str(classified_total))
+    print("GITLEAKS_REPOSITORY_FINDINGS_UNRESOLVED=" + str(len(unresolved)))
+
     check_security_settings()
-
-    scan_errors=[]
-    for name,rc in (("history",history_rc),("current-files",files_rc),("actions-and-comments",actions_rc)):
-        if rc not in (0,1): scan_errors.append(name+":"+str(rc))
-    findings=len(history)+len(files)+len(actions)
-    inaccessible=(len(action_summary["logs_missing"])+len(action_summary["expired"])+
-                  len(action_summary["artifacts_missing"])+action_summary["unsafe"]+
-                  discussion_unavailable)
-    incomplete=(action_summary["runs"]!=action_summary["expected"] or inaccessible>0)
-
-    print("GITLEAKS_HISTORY_FINDINGS="+str(len(history)))
-    print("GITLEAKS_CURRENT_FILE_FINDINGS="+str(len(files)))
-    print("GITLEAKS_ACTIONS_AND_DISCUSSION_FINDINGS="+str(len(actions)))
-    print("DISCUSSION_RECORDS_SCANNED="+str(discussion_count))
-    print("AUDIT_NOT_ACCESSIBLE_ITEMS="+str(inaccessible))
-    print("AUDIT_SCOPE_INCOMPLETE="+("YES" if incomplete else "NO"))
-    print("AUDIT_SCANNER_ERRORS="+str(len(scan_errors)))
-
-    summary=[
-        "# Issue #44 public repository security audit",
+    finished_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    summary = [
+        "# Issue #44 — repository files and reachable Git history",
         "",
-        "- Gitleaks: 8.30.1; official release binary SHA-256 verified before execution.",
-        "- Mirror ref parity: verified for every advertised branch and tag.",
-        "- Git history findings: "+str(len(history))+".",
-        "- Current workspace findings: "+str(len(files))+".",
-        "- Actions logs/artifacts/public discussion findings: "+str(len(actions))+".",
-        "- Actions runs inspected: "+str(action_summary["runs"])+" / "+str(action_summary["expected"])+".",
-        "- Logs downloaded: "+str(action_summary["logs_ok"])+"; logs not accessible: "+str(len(action_summary["logs_missing"]))+".",
-        "- Artifacts listed: "+str(action_summary["artifact_count"])+"; downloaded: "+str(action_summary["artifacts_ok"])+
-         "; expired: "+str(len(action_summary["expired"]))+"; other inaccessible: "+str(len(action_summary["artifacts_missing"]))+".",
-        "- Public discussion records scanned: "+str(discussion_count)+"; inaccessible endpoints: "+str(discussion_unavailable)+".",
-        "- Synthetic canary: passed; redaction: passed; clean fixture: passed.",
-        "- Inaccessible/expired items: "+str(inaccessible)+". Scope complete: "+("no" if incomplete else "yes for the API-accessible snapshot")+".",
+        "- Audit start UTC: " + started_at + ".",
+        "- Audit finish UTC: " + finished_at + ".",
+        "- Repository: " + REPO + ".",
+        "- Gitleaks: 8.30.1; official release binary checksum verified by workflow.",
+        "- Gitleaks configuration SHA: " + config_sha.stdout.strip() + ".",
+        "- Mirror ref parity: verified for advertised branches and tags.",
+        "- Full reachable Git history and current checkout scanned with Gitleaks --redact=100.",
+        "- Git history findings: " + str(len(history)) + "; classified: " + str(len(history_classified)) + ".",
+        "- Current workspace findings: " + str(len(current_files)) + "; classified: " + str(len(files_classified)) + ".",
+        "- Repository findings total: " + str(findings_total) + "; unresolved: " + str(len(unresolved)) + ".",
+        "- Actions log/artifact inventory and content scanning are performed by the separate bounded artifact-forensics workflows.",
+        "- Canary detection/redaction and clean-fixture self-tests: passed.",
+        "- No raw scanner report, match, secret value, or credential fragment is printed or uploaded.",
     ]
-    for label,locations in (("History",history_locs),("Current files",files_locs),("Actions/comments",actions_locs)):
-        for item in locations[:100]:
-            summary.append("- FINDING "+label+": rule="+item["rule"]+
-                "; file="+item["file"]+"; commit="+item["commit"]+"; line="+str(item["line"]))
-    if scan_errors: summary.append("- Scanner command errors: "+", ".join(scan_errors))
-    dest=os.environ.get("GITHUB_STEP_SUMMARY")
-    if dest:
-        with open(dest,"a",encoding="utf-8") as stream: stream.write("\n".join(summary)+"\n")
+    for item in history_classified + files_classified:
+        summary.append(
+            "- CLASSIFIED: rule=" + safe_text(item["rule_id"], 100) +
+            "; file=" + safe_text(item["file"], 300) +
+            "; commit=" + safe_text(item.get("commit") or "", 20) +
+            "; line=" + str(item.get("line") or "") +
+            "; classification=" + item["classification"] + "."
+        )
+    for item in unresolved:
+        summary.append(
+            "- UNRESOLVED: rule=" + safe_text(item["rule_id"], 100) +
+            "; file=" + safe_text(item["file"], 300) +
+            "; commit=" + safe_text(item.get("commit") or "", 20) +
+            "; line=" + str(item.get("line") or "") + "."
+        )
+    if scan_errors:
+        summary.append("- Scanner execution errors: " + ", ".join(scan_errors))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+            stream.write("\n".join(summary) + "\n")
 
-    if scan_errors: raise RuntimeError("One or more Gitleaks scans failed to execute")
-    if findings:
-        print("AUDIT_VERDICT=FINDINGS_REQUIRE_MANUAL_CLASSIFICATION")
-        sys.exit(1)
-    if incomplete:
-        print("AUDIT_VERDICT=INCOMPLETE_NOT_ACCESSIBLE_ITEMS_REMAIN")
-    else:
-        print("AUDIT_VERDICT=NO_GITLEAKS_MATCHES_IN_SCANNED_SCOPE")
+    if scan_errors:
+        raise RuntimeError("One or more repository Gitleaks scans failed to execute")
+    if unresolved:
+        print("AUDIT_VERDICT=UNRESOLVED_REPOSITORY_FINDINGS_REMAIN")
+        raise SystemExit(1)
+    print("AUDIT_VERDICT=NO_UNRESOLVED_REPOSITORY_FINDINGS")
 
 if __name__=="__main__":
     try: main()

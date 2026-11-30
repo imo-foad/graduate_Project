@@ -214,6 +214,14 @@ release_barrier() {
 
 upload_in_background() {
   local object_path="$1" prefix="$2"
+  # Every upload starts a fresh attempt count so the trigger can tell the API's rolled-back
+  # permission probe (attempt 1) from the INSERT that commits (attempt 2). Preflight uploads run
+  # before the race fixtures (and their sequence) exist.
+  P "do \$\$ begin
+       if pg_catalog.to_regclass('issue18_storage_race.cv_upload_attempt_seq') is not null then
+         alter sequence issue18_storage_race.cv_upload_attempt_seq restart with 1;
+       end if;
+     end \$\$" >/dev/null
   (
     local code
     code="$(curl -sS -o "$TMP/$prefix.body" -w '%{http_code}' \
@@ -442,18 +450,37 @@ UPLOAD_BARRIER=918180000000001102
 P "create schema issue18_storage_race;
    create table issue18_storage_race.upload_first_insert_events (
      storage_path text primary key,
+     attempt integer not null,
      backend_pid integer not null,
      txid bigint not null,
      inserted_at timestamptz not null default now()
    );
+   -- Counts INSERT attempts per upload request. nextval() is not transactional, so the count survives
+   -- the rollback of the API's permission-probe transaction; upload_in_background() restarts it for
+   -- every request.
+   create sequence issue18_storage_race.cv_upload_attempt_seq;
    create function issue18_storage_race.pause_storage_insert()
    returns trigger language plpgsql security definer set search_path = ''
    as \$pause\$
+   declare
+     v_attempt bigint;
    begin
+     -- The pinned Storage API (supabase CLI 3.3.0 -> storage-api v1.98.5) opens every upload with a
+     -- permission-probe INSERT (`UpsertObjectProbe`) inside a transaction it always rolls back, and
+     -- only then performs the INSERT that actually commits. Pausing the probe can never prove an
+     -- upload-first ordering: its path lock disappears with the rollback, so the real INSERT would
+     -- simply meet the already-committed tombstone. Pause only from the second attempt on, i.e. the
+     -- write that commits. A build without a permission probe makes attempt 1 the real write, which
+     -- the control-probe assertion below detects explicitly.
+     v_attempt := pg_catalog.nextval('issue18_storage_race.cv_upload_attempt_seq');
+     if new.bucket_id = 'cv-documents' and new.name in ('$UPLOAD_PATH', '$PROBE_PATH', '$DELETE_PATH')
+        and v_attempt < 2 then
+       return new;
+     end if;
      if new.bucket_id = 'cv-documents' and new.name in ('$UPLOAD_PATH', '$PROBE_PATH', '$DELETE_PATH') then
        raise log 'ISSUE18_TEST_UPLOAD_AFTER_INSERT_TRIGGER_REACHED';
-       insert into issue18_storage_race.upload_first_insert_events(storage_path, backend_pid, txid)
-       values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
+       insert into issue18_storage_race.upload_first_insert_events(storage_path, attempt, backend_pid, txid)
+       values (new.name, v_attempt::integer, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
        on conflict (storage_path) do nothing;
        -- Transaction-scoped: released by the upload's own COMMIT/ROLLBACK, so a cancelled
        -- statement can never leave a session lock behind in the API's pooled connection.
@@ -480,6 +507,10 @@ PROBE_HTTP_STATUS="$(cat "$TMP/pause-probe.status" 2>/dev/null || echo 000)"
 PROBE_BODY="$(tr -d '\n\r' < "$TMP/pause-probe.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-200)"
 check "a paused Storage API upload commits without any concurrent deletion" "1" \
   "$(case "$PROBE_HTTP_STATUS" in 200|201) echo 1 ;; *) echo 0 ;; esac)"
+# The pause must have landed on the INSERT that commits, not on the API's rolled-back probe.
+check "the pause target is the committing Storage INSERT, not the permission probe" "1" \
+  "$(P "select count(*) from issue18_storage_race.upload_first_insert_events
+         where storage_path = '$PROBE_PATH' and attempt >= 2")"
 [ "$PROBE_WAIT_STATUS" -eq 0 ] && { [ "$PROBE_HTTP_STATUS" = "200" ] || [ "$PROBE_HTTP_STATUS" = "201" ]; } || \
   echo "PAUSE_PROBE_DIAGNOSTICS http=$PROBE_HTTP_STATUS body=${PROBE_BODY:-<empty>}" >&2
 curl -sS -o /dev/null -X DELETE "$SUPABASE_URL/storage/v1/object/cv-documents/$PROBE_PATH" \

@@ -974,6 +974,12 @@ def main() -> int:
         selected_artifacts, expired_artifacts, artifacts_newer_than_cutoff = select_artifacts_snapshot(
             artifacts_all, snapshot_cutoff
         )
+        for artifact in artifacts_all:
+            if artifact.get("expired") is True:
+                state.record_incomplete(
+                    f"artifact:{int(artifact['id'])}/{safe_text(artifact.get('name'), 160)}",
+                    "<archive>", "artifact-expired-not-retained",
+                )
     artifacts_listed = len(artifacts_all)
     print(
         f"ARTIFACTS_ENUMERATED={artifacts_listed}/{expected_artifacts} "
@@ -1136,47 +1142,42 @@ def main() -> int:
         json.dumps(inventory, separators=(",", ":")), encoding="utf-8"
     )
     findings = scan_gitleaks(gitleaks, config, exposure, reports, state)
-    classified_findings = []
-    unclassified_findings = []
-    if incremental_mode:
-        classification_path = workspace / "scripts/security/issue-44-findings-classification.json"
-        classification_index = load_finding_classifications(classification_path)
-        classified_findings, unclassified_findings = classify_gitleaks_findings(
-            findings, exposure, state.manifest, classification_index
+    classification_path = workspace / "scripts/security/issue-44-findings-classification.json"
+    classification_index = load_finding_classifications(classification_path)
+    classified_findings, unclassified_findings = classify_gitleaks_findings(
+        findings, exposure, state.manifest, classification_index
+    )
+    classified_occurrences = sum(item["observed_count"] for item in classified_findings)
+    classification_counts = {}
+    for item in classified_findings:
+        classification_counts[item["classification"]] = (
+            classification_counts.get(item["classification"], 0) + item["observed_count"]
         )
-        classified_occurrences = sum(item["observed_count"] for item in classified_findings)
+    print(
+        f"FINDINGS_CLASSIFIED={classified_occurrences}/{len(findings)} "
+        f"UNCLASSIFIED={len(unclassified_findings)} "
+        f"CLASSIFICATIONS=" + json.dumps(classification_counts, sort_keys=True),
+        flush=True,
+    )
+    for item in classified_findings:
         print(
-            f"FINDINGS_CLASSIFIED={classified_occurrences}/{len(findings)} "
-            f"UNCLASSIFIED={len(unclassified_findings)}",
+            "CLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
+            " classification=" + safe_text(item["classification"], 100) +
+            " verdict=" + safe_text(item["verdict"], 100) +
+            " occurrences=" + str(item["observed_count"]) +
+            " origin=" + safe_text(item["origin"], 300) +
+            " member=" + safe_text(item["member"], 300) +
+            " line=" + str(item["line"]),
             flush=True,
         )
-        for item in classified_findings:
-            print(
-                "CLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
-                " classification=" + safe_text(item["classification"], 100) +
-                " verdict=" + safe_text(item["verdict"], 100) +
-                " occurrences=" + str(item["observed_count"]) +
-                " origin=" + safe_text(item["origin"], 300) +
-                " member=" + safe_text(item["member"], 300) +
-                " line=" + str(item["line"]),
-                flush=True,
-            )
-            if item["rule_id"] == "supabase-secret-key":
-                print(
-                    "SUPABASE_SECRET_KEY_VERDICT=" + safe_text(item["verdict"], 100) +
-                    " origin=" + safe_text(item["origin"], 300) +
-                    " member=" + safe_text(item["member"], 300) +
-                    " line=" + str(item["line"]),
-                    flush=True,
-                )
-        for item in unclassified_findings:
-            print(
-                "UNCLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
-                " origin=" + safe_text(item["origin"], 300) +
-                " member=" + safe_text(item["member"], 300) +
-                " line=" + str(item["line"]),
-                flush=True,
-            )
+    for item in unclassified_findings:
+        print(
+            "UNCLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
+            " origin=" + safe_text(item["origin"], 300) +
+            " member=" + safe_text(item["member"], 300) +
+            " line=" + str(item["line"]),
+            flush=True,
+        )
 
     print(
         f"ACTIONS_RUN_LOGS_LISTED={len(selected_runs)} DOWNLOADED={run_logs_downloaded} "
@@ -1259,28 +1260,27 @@ def main() -> int:
             "- RUN LOG SKIPPED (GitHub confirms zero jobs; no log archive exists): id=" +
             str(run_id) + "."
         )
-    if incremental_mode:
+    summary.append(
+        f"- Findings classified: {classified_occurrences} / {len(findings)}; "
+        f"unclassified: {len(unclassified_findings)}."
+    )
+    for item in classified_findings:
         summary.append(
-            f"- Findings classified: {sum(item['observed_count'] for item in classified_findings)} / "
-            f"{len(findings)}; unclassified: {len(unclassified_findings)}."
+            "- CLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
+            "; classification=" + safe_text(item["classification"], 100) +
+            "; verdict=" + safe_text(item["verdict"], 100) +
+            "; occurrences=" + str(item["observed_count"]) +
+            "; origin=" + safe_text(item["origin"], 300) +
+            "; member=" + safe_text(item["member"], 300) +
+            "; line=" + str(item["line"]) + "."
         )
-        for item in classified_findings:
-            summary.append(
-                "- CLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
-                "; classification=" + safe_text(item["classification"], 100) +
-                "; verdict=" + safe_text(item["verdict"], 100) +
-                "; occurrences=" + str(item["observed_count"]) +
-                "; origin=" + safe_text(item["origin"], 300) +
-                "; member=" + safe_text(item["member"], 300) +
-                "; line=" + str(item["line"]) + "."
-            )
-        for item in unclassified_findings:
-            summary.append(
-                "- UNCLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
-                "; origin=" + safe_text(item["origin"], 300) +
-                "; member=" + safe_text(item["member"], 300) +
-                "; line=" + str(item["line"]) + "."
-            )
+    for item in unclassified_findings:
+        summary.append(
+            "- UNCLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
+            "; origin=" + safe_text(item["origin"], 300) +
+            "; member=" + safe_text(item["member"], 300) +
+            "; line=" + str(item["line"]) + "."
+        )
     for item in state.quarantined:
         summary.append(
             "- Quarantined: " + safe_text(item["origin"]) + " :: " +
@@ -1324,15 +1324,12 @@ def main() -> int:
     if state.incomplete:
         print("ARTIFACT_FORENSICS_VERDICT=INCOMPLETE", flush=True)
         return 2
-    if incremental_mode:
-        if unclassified_findings:
-            print("ARTIFACT_FORENSICS_VERDICT=UNCLASSIFIED_FINDINGS_REQUIRE_TRIAGE", flush=True)
-            return 1
+    if unclassified_findings:
+        print("ARTIFACT_FORENSICS_VERDICT=UNCLASSIFIED_FINDINGS_REQUIRE_TRIAGE", flush=True)
+        return 1
+    if findings:
         print("ARTIFACT_FORENSICS_VERDICT=COMPLETE_ALL_FINDINGS_CLASSIFIED", flush=True)
         return 0
-    if findings:
-        print("ARTIFACT_FORENSICS_VERDICT=FINDINGS_REQUIRE_TRIAGE", flush=True)
-        return 1
     print("ARTIFACT_FORENSICS_VERDICT=COMPLETE_NO_GITLEAKS_MATCHES", flush=True)
     return 0
 

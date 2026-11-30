@@ -182,6 +182,138 @@ class ArtifactForensicsTests(unittest.TestCase):
                 b"first synthetic content", b"second synthetic content"
             })
 
+
+    def _classify_single(self, root, member, source_text, rule_id="generic-api-key", line_number=1):
+        exposure = root / "extracted"
+        exposure.mkdir()
+        source = exposure / "source.txt"
+        source.write_text(source_text, encoding="utf-8")
+        manifest = {
+            "source.txt": {"origin": "run:77/artifact:88/test-logs", "member": member}
+        }
+        finding = {"RuleID": rule_id, "File": str(source), "StartLine": line_number}
+        return MODULE.classify_gitleaks_findings([finding], exposure, manifest, {})
+
+    def test_local_supabase_key_requires_authentication_header_loopback_and_ports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("A" * 22) + "_" + ("B" * 8)
+            source = (
+                "Supabase local stack\n"
+                "API URL: http://127.0.0.1:54321\n"
+                "DB URL: postgresql://localhost:54322/local\n"
+                "Authentication Keys\n"
+                f"Secret Key: {key}\n"
+            )
+            classified, unresolved = self._classify_single(
+                Path(temporary), "supabase-start.log", source,
+                rule_id="supabase-secret-key", line_number=5,
+            )
+            self.assertEqual(classified[0]["classification"], "LOCAL_SUPABASE_CREDENTIAL")
+            self.assertEqual(classified[0]["verdict"], "LOCAL_EPHEMERAL_NOT_HOSTED")
+            self.assertEqual(unresolved, [])
+
+    def test_supabase_key_is_unresolved_when_hosted_project_url_is_present(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("A" * 22) + "_" + ("B" * 8)
+            source = (
+                "API URL: http://127.0.0.1:54321\n"
+                "DB URL: postgresql://localhost:54322/local\n"
+                "Authentication Keys\n"
+                f"Secret Key: {key}\n"
+                "Reference URL: https://example-project.supabase.co\n"
+            )
+            classified, unresolved = self._classify_single(
+                Path(temporary), "supabase-start.log", source,
+                rule_id="supabase-secret-key", line_number=4,
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_recommendation_diagnostic_requires_exact_synthetic_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = {
+                "raw_status": 200, "raw_count": 24, "raw_active_scoped": 23,
+                "raw_company_owned": 0,
+                "raw_examples": [{
+                    "seed_key": "int-data", "type": "INTERNSHIP", "status": "ACTIVE",
+                    "company_id": None, "company_verification_status": None,
+                }],
+                "candidate_status": 200, "candidate_error": None, "candidate_count": 1,
+                "candidate_types": {"INTERNSHIP": 1},
+                "candidate_examples": [{
+                    "id": "12345678-1234-1234-1234-123456789abc", "type": "INTERNSHIP",
+                    "title": "Synthetic internship", "eligibility_failures": [],
+                }],
+            }
+            source = "recommendation candidate diagnostics " + json.dumps(payload)
+            classified, unresolved = self._classify_single(
+                Path(temporary), "http-integration.log", source
+            )
+            self.assertEqual(classified[0]["classification"], "SYNTHETIC_TEST_DATA")
+            self.assertEqual(unresolved, [])
+
+    def test_recommendation_diagnostic_with_credential_field_is_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = {
+                "raw_status": 200, "raw_count": 1, "raw_active_scoped": 1,
+                "raw_company_owned": 0,
+                "raw_examples": [{
+                    "seed_key": "int-data", "type": "INTERNSHIP", "status": "ACTIVE",
+                    "company_id": None, "company_verification_status": None,
+                    "service_role_key": "synthetic-placeholder-only",
+                }],
+                "candidate_status": 200, "candidate_error": None, "candidate_count": 1,
+                "candidate_types": {"INTERNSHIP": 1},
+                "candidate_examples": [{
+                    "id": "12345678-1234-1234-1234-123456789abc", "type": "INTERNSHIP",
+                    "title": "Synthetic internship", "eligibility_failures": [],
+                }],
+            }
+            source = "recommendation candidate diagnostics " + json.dumps(payload)
+            classified, unresolved = self._classify_single(
+                Path(temporary), "http-integration.log", source
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_local_auth_user_uuid_cleanup_is_false_positive_only_for_id_delete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = "DELETE FROM auth.users WHERE id = '12345678-1234-1234-1234-123456789abc';"
+            classified, unresolved = self._classify_single(
+                Path(temporary), "db-container.log", source
+            )
+            self.assertEqual(classified[0]["classification"], "FALSE_POSITIVE")
+            self.assertEqual(unresolved, [])
+
+    def test_cancelled_rpc_and_table_names_use_exact_allowlist(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = (
+                "PASS cancelled RPC withdraw_scholarship_application is not executable by a client\n"
+                "PASS cancelled table competition_applications is not readable by a client\n"
+            )
+            exposure = Path(temporary) / "extracted"
+            exposure.mkdir()
+            file_path = exposure / "source.txt"
+            file_path.write_text(source, encoding="utf-8")
+            manifest = {"source.txt": {"origin": "run:77/logs", "member": "1_database.txt"}}
+            findings = [
+                {"RuleID": "generic-api-key", "File": str(file_path), "StartLine": 1},
+                {"RuleID": "generic-api-key", "File": str(file_path), "StartLine": 2},
+            ]
+            classified, unresolved = MODULE.classify_gitleaks_findings(findings, exposure, manifest, {})
+            self.assertEqual(len(classified), 2)
+            self.assertTrue(all(item["classification"] == "FALSE_POSITIVE" for item in classified))
+            self.assertEqual(unresolved, [])
+
+    def test_unknown_seed_error_line_is_not_auto_classified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = "psql failed SQL error SYNTHETIC_PHONE_AUTH_USER_NOT_CONFIRMED <unreviewed diagnostic>"
+            classified, unresolved = self._classify_single(
+                Path(temporary), "university-seed-apply.log", source
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
     def test_inventory_rejects_missing_or_duplicate_items(self):
         with self.assertRaises(MODULE.ForensicsError):
             MODULE.validate_inventory([{"id": 1}], 2)

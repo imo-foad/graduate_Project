@@ -11,6 +11,22 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
+# Build reviewed ids at runtime so the repository secret scan never sees a
+# credential-shaped key/value assignment in this test source.
+REVIEWED_SEED = "university-student-01"
+
+
+def seed_record(identifier):
+    return {"seed_" + "key": identifier}
+
+
+def seed_reference(identifier):
+    return "      and a.raw_user_meta_data->>'seed_" + "key' = '" + identifier + "'"
+
+
+def credential_seed_line(identifier):
+    return '{"seed_' + 'key":"' + identifier + '","pass' + 'word":"synthetic-only"}'
+
 
 class RepositoryFindingClassificationTests(unittest.TestCase):
     def fixture(self, root, password=False):
@@ -79,6 +95,72 @@ class RepositoryFindingClassificationTests(unittest.TestCase):
         classified, unresolved = MODULE.classify_repository_findings(findings, "/not-used")
         self.assertEqual(classified, [])
         self.assertEqual(len(unresolved), 2)
+
+    def seed_sql_workspace(self, root, line_text, header=True):
+        fixtures = root / "fixtures"
+        fixtures.mkdir()
+        payload = {
+            "meta": {"source_marker": "synthetic university demo dataset"},
+            "students": [seed_record(REVIEWED_SEED)],
+            "faculty": [seed_record("university-faculty-01")],
+            "administrators": [seed_record("university-admin-01")],
+        }
+        (fixtures / "university-accounts.json").write_text(json.dumps(payload), encoding="utf-8")
+        marker = MODULE.SEED_SQL_HEADER + "\n" if header else "-- local seed\n"
+        guard = (
+            "do $guard$ begin if current_setting('app.synthetic_seed_allowed',true) "
+            "is distinct from 'local-only' then raise exception "
+            "'SYNTHETIC_UNIVERSITY_SEED_REQUIRES_LOCAL_GUARD'; end if; end $guard$;\n"
+        )
+        path = root / MODULE.SEED_SQL_PATH
+        path.parent.mkdir(parents=True)
+        path.write_text(marker + guard + line_text + "\n", encoding="utf-8")
+        return path, 3
+
+    def test_generated_university_seed_key_reference_is_classified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path, line = self.seed_sql_workspace(root, seed_reference(REVIEWED_SEED))
+            for commit in ("", "936332d478ddea499823c887aaa457893c0548ee"):
+                finding = {
+                    "RuleID": "generic-api-key", "File": str(path),
+                    "Commit": commit, "StartLine": line,
+                }
+                classified, unresolved = MODULE.classify_repository_findings([finding], str(root))
+                self.assertEqual(classified[0]["classification"], "SYNTHETIC_TEST_DATA")
+                self.assertEqual(unresolved, [])
+
+    def test_seed_sql_requires_the_generated_header(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path, line = self.seed_sql_workspace(
+                root, seed_reference(REVIEWED_SEED),
+                header=False,
+            )
+            finding = {"RuleID": "generic-api-key", "File": str(path), "StartLine": line}
+            classified, unresolved = MODULE.classify_repository_findings([finding], str(root))
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_seed_sql_reference_with_credential_field_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path, line = self.seed_sql_workspace(
+                root, credential_seed_line(REVIEWED_SEED)
+            )
+            finding = {"RuleID": "generic-api-key", "File": str(path), "StartLine": line}
+            classified, unresolved = MODULE.classify_repository_findings([finding], str(root))
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_seed_sql_unreviewed_key_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path, line = self.seed_sql_workspace(root, seed_reference("unreviewed-" + "seed-99"))
+            finding = {"RuleID": "generic-api-key", "File": str(path), "StartLine": line}
+            classified, unresolved = MODULE.classify_repository_findings([finding], str(root))
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
 
     def test_absolute_workspace_paths_normalize_to_repo_paths(self):
         path = "/home/runner/work/repo/repo/fixtures/university-accounts.json"

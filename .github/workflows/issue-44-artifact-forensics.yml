@@ -22,9 +22,10 @@ permissions:
   actions: read
 
 concurrency:
-  # New commits get an independent scan; duplicate push/PR events for the same SHA serialize.
-  group: issue-44-artifact-forensics-${{ github.sha }}
-  cancel-in-progress: false
+  # One scan per ref: a superseded commit's scan is cancelled so parallel scans cannot
+  # exhaust the repository-scoped GITHUB_TOKEN rate limit and turn downloads INCOMPLETE.
+  group: issue-44-artifact-forensics-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   artifacts:

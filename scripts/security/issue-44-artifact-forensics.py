@@ -29,6 +29,15 @@ SECRET_PATTERNS = (
     r"\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|sbp_[A-Za-z0-9_]{12,})",
     r"\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
 )
+SEED_CREDENTIAL_FIELD_RE = re.compile(
+    r'"(?:password|passwd|token|secret|credential|apikey|api_key|authorization|service_role_key|jwt_secret)"\s*:',
+    re.IGNORECASE,
+)
+SEED_FIXTURES = (
+    "university-accounts.json", "opportunities.json", "demo-profiles.json",
+    "career-cohort-round1.json", "career-cohort-round2.json",
+)
+_REVIEWED_SEED_KEYS = None
 
 
 class ForensicsError(RuntimeError):
@@ -960,7 +969,65 @@ def _recommendation_diagnostic_is_synthetic(line_text: str):
     return True
 
 
+def _reviewed_seed_keys():
+    """Load the reviewed non-secret seed_key identifiers shipped in the local fixtures."""
+    global _REVIEWED_SEED_KEYS
+    if _REVIEWED_SEED_KEYS is not None:
+        return _REVIEWED_SEED_KEYS
+    keys = set()
+    fixtures = Path(__file__).resolve().parents[2] / "fixtures"
+    for name in SEED_FIXTURES:
+        try:
+            payload = json.loads((fixtures / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+
+        def walk(node):
+            if isinstance(node, dict):
+                value = node.get("seed_key")
+                if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{3,80}", value):
+                    keys.add(value)
+                for child in node.values():
+                    walk(child)
+            elif isinstance(node, list):
+                for child in node:
+                    walk(child)
+
+        walk(payload)
+    _REVIEWED_SEED_KEYS = keys
+    return keys
+
+
+def _synthetic_seed_reference(line_text: str):
+    """Classify only reviewed fixture seed_key identifiers with no credential field present."""
+    if not line_text or len(line_text) > 2000:
+        return None
+    if SEED_CREDENTIAL_FIELD_RE.search(line_text):
+        return None
+    if "seed_key" not in line_text.lower() and "SYNTHETIC_PHONE_AUTH_USER_NOT_CONFIRMED" not in line_text:
+        return None
+    keys = _reviewed_seed_keys()
+    if not keys:
+        return None
+    if not any(
+        re.search(r"(?<![A-Za-z0-9_-])" + re.escape(key) + r"(?![A-Za-z0-9_-])", line_text)
+        for key in keys
+    ):
+        return None
+    return {
+        "classification": "SYNTHETIC_TEST_DATA",
+        "verdict": "NON_SECRET_SYNTHETIC_TEST_DATA",
+        "rationale": (
+            "The match is a reviewed fixture seed_key identifier (university seed SQL or "
+            "opportunity metadata); the line carries no credential-bearing field."
+        ),
+    }
+
+
 def _classify_known_generic_line(member: str, line_text: str):
+    seed_reference = _synthetic_seed_reference(line_text)
+    if seed_reference is not None:
+        return seed_reference
     if _recommendation_diagnostic_is_synthetic(line_text):
         return {
             "classification": "SYNTHETIC_TEST_DATA",
@@ -1439,45 +1506,44 @@ def main() -> int:
     findings = scan_gitleaks(gitleaks, config, exposure, reports, state)
     classified_findings = []
     unclassified_findings = []
-    if incremental_mode:
-        classification_path = workspace / "scripts/security/issue-44-findings-classification.json"
-        classification_index = load_finding_classifications(classification_path)
-        classified_findings, unclassified_findings = classify_gitleaks_findings(
-            findings, exposure, state.manifest, classification_index
-        )
-        classified_occurrences = sum(item["observed_count"] for item in classified_findings)
+    classification_path = workspace / "scripts/security/issue-44-findings-classification.json"
+    classification_index = load_finding_classifications(classification_path)
+    classified_findings, unclassified_findings = classify_gitleaks_findings(
+        findings, exposure, state.manifest, classification_index
+    )
+    classified_occurrences = sum(item["observed_count"] for item in classified_findings)
+    print(
+        f"FINDINGS_CLASSIFIED={classified_occurrences}/{len(findings)} "
+        f"UNCLASSIFIED={len(unclassified_findings)}",
+        flush=True,
+    )
+    for item in classified_findings:
         print(
-            f"FINDINGS_CLASSIFIED={classified_occurrences}/{len(findings)} "
-            f"UNCLASSIFIED={len(unclassified_findings)}",
+            "CLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
+            " classification=" + safe_text(item["classification"], 100) +
+            " verdict=" + safe_text(item["verdict"], 100) +
+            " occurrences=" + str(item["observed_count"]) +
+            " origin=" + safe_text(item["origin"], 300) +
+            " member=" + safe_text(item["member"], 300) +
+            " line=" + str(item["line"]),
             flush=True,
         )
-        for item in classified_findings:
+        if item["rule_id"] == "supabase-secret-key":
             print(
-                "CLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
-                " classification=" + safe_text(item["classification"], 100) +
-                " verdict=" + safe_text(item["verdict"], 100) +
-                " occurrences=" + str(item["observed_count"]) +
+                "SUPABASE_SECRET_KEY_VERDICT=" + safe_text(item["verdict"], 100) +
                 " origin=" + safe_text(item["origin"], 300) +
                 " member=" + safe_text(item["member"], 300) +
                 " line=" + str(item["line"]),
                 flush=True,
             )
-            if item["rule_id"] == "supabase-secret-key":
-                print(
-                    "SUPABASE_SECRET_KEY_VERDICT=" + safe_text(item["verdict"], 100) +
-                    " origin=" + safe_text(item["origin"], 300) +
-                    " member=" + safe_text(item["member"], 300) +
-                    " line=" + str(item["line"]),
-                    flush=True,
-                )
-        for item in unclassified_findings:
-            print(
-                "UNCLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
-                " origin=" + safe_text(item["origin"], 300) +
-                " member=" + safe_text(item["member"], 300) +
-                " line=" + str(item["line"]),
-                flush=True,
-            )
+    for item in unclassified_findings:
+        print(
+            "UNCLASSIFIED_FINDING rule=" + safe_text(item["rule_id"], 100) +
+            " origin=" + safe_text(item["origin"], 300) +
+            " member=" + safe_text(item["member"], 300) +
+            " line=" + str(item["line"]),
+            flush=True,
+        )
 
     print(
         f"ACTIONS_RUN_LOGS_LISTED={len(selected_runs)} DOWNLOADED={run_logs_downloaded} "
@@ -1560,28 +1626,27 @@ def main() -> int:
             "- RUN LOG SKIPPED (GitHub confirms zero jobs; no log archive exists): id=" +
             str(run_id) + "."
         )
-    if incremental_mode:
+    summary.append(
+        f"- Findings classified: {sum(item['observed_count'] for item in classified_findings)} / "
+        f"{len(findings)}; unclassified: {len(unclassified_findings)}."
+    )
+    for item in classified_findings:
         summary.append(
-            f"- Findings classified: {sum(item['observed_count'] for item in classified_findings)} / "
-            f"{len(findings)}; unclassified: {len(unclassified_findings)}."
+            "- CLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
+            "; classification=" + safe_text(item["classification"], 100) +
+            "; verdict=" + safe_text(item["verdict"], 100) +
+            "; occurrences=" + str(item["observed_count"]) +
+            "; origin=" + safe_text(item["origin"], 300) +
+            "; member=" + safe_text(item["member"], 300) +
+            "; line=" + str(item["line"]) + "."
         )
-        for item in classified_findings:
-            summary.append(
-                "- CLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
-                "; classification=" + safe_text(item["classification"], 100) +
-                "; verdict=" + safe_text(item["verdict"], 100) +
-                "; occurrences=" + str(item["observed_count"]) +
-                "; origin=" + safe_text(item["origin"], 300) +
-                "; member=" + safe_text(item["member"], 300) +
-                "; line=" + str(item["line"]) + "."
-            )
-        for item in unclassified_findings:
-            summary.append(
-                "- UNCLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
-                "; origin=" + safe_text(item["origin"], 300) +
-                "; member=" + safe_text(item["member"], 300) +
-                "; line=" + str(item["line"]) + "."
-            )
+    for item in unclassified_findings:
+        summary.append(
+            "- UNCLASSIFIED FINDING: rule=" + safe_text(item["rule_id"], 100) +
+            "; origin=" + safe_text(item["origin"], 300) +
+            "; member=" + safe_text(item["member"], 300) +
+            "; line=" + str(item["line"]) + "."
+        )
     for item in state.quarantined:
         summary.append(
             "- Quarantined: " + safe_text(item["origin"]) + " :: " +
@@ -1625,15 +1690,20 @@ def main() -> int:
     if state.incomplete:
         print("ARTIFACT_FORENSICS_VERDICT=INCOMPLETE", flush=True)
         return 2
-    if incremental_mode:
-        if unclassified_findings:
-            print("ARTIFACT_FORENSICS_VERDICT=UNCLASSIFIED_FINDINGS_REQUIRE_TRIAGE", flush=True)
-            return 1
+    if unclassified_findings:
+        for item in unclassified_findings[:10]:
+            print(
+                "::error title=ISSUE44_UNCLASSIFIED_FINDING::rule=" + safe_text(item["rule_id"], 100) +
+                " member=" + safe_text(item["member"], 200) +
+                " line=" + str(item["line"]) +
+                " origin=" + safe_text(item["origin"], 200),
+                flush=True,
+            )
+        print("ARTIFACT_FORENSICS_VERDICT=UNCLASSIFIED_FINDINGS_REQUIRE_TRIAGE", flush=True)
+        return 1
+    if findings:
         print("ARTIFACT_FORENSICS_VERDICT=COMPLETE_ALL_FINDINGS_CLASSIFIED", flush=True)
         return 0
-    if findings:
-        print("ARTIFACT_FORENSICS_VERDICT=FINDINGS_REQUIRE_TRIAGE", flush=True)
-        return 1
     print("ARTIFACT_FORENSICS_VERDICT=COMPLETE_NO_GITLEAKS_MATCHES", flush=True)
     return 0
 

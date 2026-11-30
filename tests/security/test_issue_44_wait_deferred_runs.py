@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import time
 import unittest
 import urllib.parse
 import urllib.error
@@ -88,6 +89,69 @@ class DeferredRunWaiterTests(unittest.TestCase):
                     with self.assertRaisesRegex(MODULE.DeferredRunError, "http=403"):
                         MODULE.api_json_with_retry("https://api.github.com/example")
         request.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_inventory_accepts_runs_created_while_paginating(self):
+        first = {
+            "total_count": 101,
+            "workflow_runs": [{"id": run_id, "status": "completed"} for run_id in range(1, 101)],
+        }
+        second = {
+            "total_count": 102,
+            "workflow_runs": [
+                {"id": run_id, "status": "in_progress" if run_id == 102 else "completed"}
+                for run_id in range(101, 103)
+            ],
+        }
+        with mock.patch.object(
+            MODULE, "api_json_with_retry", side_effect=[first, second]
+        ):
+            statuses = MODULE.collect_run_statuses(
+                "owner/repo", "synthetic-test-token", "2026-11-27T05:00:29Z"
+            )
+        self.assertEqual(len(statuses), 102)
+        self.assertEqual(statuses[1], "completed")
+        self.assertEqual(statuses[102], "in_progress")
+
+    def test_pending_runs_are_polled_by_id_instead_of_relisting_the_inventory(self):
+        payload = {"id": 12, "status": "completed"}
+        with mock.patch.object(MODULE, "api_json_with_retry", return_value=payload) as request:
+            status = MODULE.fetch_run_status("owner/repo", "synthetic-test-token", 12)
+        self.assertEqual(status, "completed")
+        self.assertTrue(request.call_args.args[0].endswith("/actions/runs/12"))
+
+    def test_main_polls_pending_runs_by_id_until_completion(self):
+        environment = {
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_TOKEN": "synthetic-test-token",
+            "DEFERRED_RUN_CREATED_AFTER": "2026-11-27T05:00:29Z",
+            "DEFERRED_RUN_IDS": "11,12",
+        }
+        with mock.patch.dict("os.environ", environment):
+            with mock.patch.object(
+                MODULE, "collect_run_statuses", return_value={11: "completed", 12: "in_progress"}
+            ):
+                with mock.patch.object(
+                    MODULE, "fetch_run_status", side_effect=["in_progress", "completed"]
+                ) as fetch:
+                    with mock.patch.object(MODULE.time, "sleep"):
+                        self.assertEqual(MODULE.main(), 0)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual([call.args[2] for call in fetch.call_args_list], [12, 12])
+
+    def test_rate_limit_wait_beyond_the_deadline_fails_closed(self):
+        rate_limit = urllib.error.HTTPError(
+            "https://api.github.com/example", 403, "rate limit",
+            {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 600)},
+            None,
+        )
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "synthetic-test-token"}):
+            with mock.patch.object(MODULE.urllib.request, "urlopen", side_effect=rate_limit):
+                with mock.patch.object(MODULE.time, "sleep") as sleep:
+                    with self.assertRaisesRegex(MODULE.DeferredRunError, "deadline"):
+                        MODULE.api_json_with_retry(
+                            "https://api.github.com/example", deadline=MODULE.time.monotonic() + 5
+                        )
         sleep.assert_not_called()
 
     def test_rate_limit_429_retries_with_retry_after(self):

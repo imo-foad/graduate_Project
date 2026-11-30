@@ -11,8 +11,10 @@ permissions:
   actions: read
 
 concurrency:
-  group: issue-44-incremental-artifact-audit-${{ github.sha }}
-  cancel-in-progress: false
+  # A newer push rescans the same bounded scope, so superseding an older run avoids
+  # concurrent scans competing for the repository-scoped GITHUB_TOKEN rate limit.
+  group: issue-44-incremental-artifact-audit-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   incremental:

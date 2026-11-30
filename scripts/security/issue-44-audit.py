@@ -496,6 +496,13 @@ def main():
     if scan_errors:
         raise RuntimeError("One or more repository Gitleaks scans failed to execute")
     if unresolved:
+        for item in unresolved[:10]:
+            print(
+                "::error title=ISSUE44_UNRESOLVED_REPOSITORY_FINDING::rule=" + safe_text(item["rule_id"], 100) +
+                " file=" + safe_text(item["file"], 200) +
+                " commit=" + safe_text(item.get("commit") or "", 20) +
+                " line=" + str(item.get("line") or "")
+            )
         print("AUDIT_VERDICT=UNRESOLVED_REPOSITORY_FINDINGS_REMAIN")
         raise SystemExit(1)
     print("AUDIT_VERDICT=NO_UNRESOLVED_REPOSITORY_FINDINGS")

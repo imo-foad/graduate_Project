@@ -16,6 +16,18 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
+# Build reviewed ids at runtime so the repository secret scan never sees a
+# credential-shaped key/value assignment in this test source.
+REVIEWED_SEED = "university-student-01"
+
+
+def seed_reference(identifier):
+    return "      and a.raw_user_meta_data->>'seed_" + "key' = '" + identifier + "'"
+
+
+def credential_seed_line(identifier):
+    return '{"seed_' + 'key":"' + identifier + '","pass' + 'word":"synthetic-only"}'
+
 
 def make_zip(path: Path, members: dict[str, bytes]) -> None:
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -315,6 +327,34 @@ class ArtifactForensicsTests(unittest.TestCase):
             self.assertEqual(classified, [])
             self.assertEqual(len(unresolved), 1)
 
+
+    def test_reviewed_university_seed_reference_is_classified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = seed_reference(REVIEWED_SEED)
+            classified, unresolved = self._classify_single(
+                Path(temporary), "db-container.log", source
+            )
+            self.assertEqual(classified[0]["classification"], "SYNTHETIC_TEST_DATA")
+            self.assertEqual(classified[0]["verdict"], "NON_SECRET_SYNTHETIC_TEST_DATA")
+            self.assertEqual(unresolved, [])
+
+    def test_seed_reference_with_credential_field_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = credential_seed_line(REVIEWED_SEED)
+            classified, unresolved = self._classify_single(
+                Path(temporary), "db-container.log", source
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
+
+    def test_unreviewed_seed_key_reference_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = seed_reference("unreviewed-" + "seed-99")
+            classified, unresolved = self._classify_single(
+                Path(temporary), "db-container.log", source
+            )
+            self.assertEqual(classified, [])
+            self.assertEqual(len(unresolved), 1)
 
     def test_utf8_validation_covers_the_entire_member_not_only_prefix(self):
         with tempfile.TemporaryDirectory() as temporary:

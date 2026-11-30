@@ -18,6 +18,9 @@ MAX_ARCHIVE_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 MAX_ENTRY_BYTES = 128 * 1024 * 1024
 MAX_TOTAL_EXTRACTED_BYTES = 8 * 1024 * 1024 * 1024
 MAX_TOTAL_FILES = 150_000
+MAX_ARCHIVE_ENTRIES = 50_000
+MAX_COMPRESSION_RATIO = 200
+MAX_PATH_DEPTH = 64
 MAX_NESTED_ARCHIVES = 4
 CHUNK_SIZE = 1024 * 1024
 GITLEAKS_VERSION = "8.30.1"
@@ -292,6 +295,9 @@ def inspect_zip(archive_path: Path, destination: Path, origin: str,
         except Exception:
             state.record_incomplete(origin, "<archive>", "central-directory-read-error")
             return
+        if len(infos) > MAX_ARCHIVE_ENTRIES:
+            state.record_incomplete(origin, "<archive>", "archive-entry-count-limit")
+            return
         if declared_total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
             state.record_incomplete(origin, "<archive>", "archive-uncompressed-size-limit")
             return
@@ -299,6 +305,16 @@ def inspect_zip(archive_path: Path, destination: Path, origin: str,
         for index, info in enumerate(infos, start=1):
             raw_name = info.filename
             unsafe_reason = _unsafe_member_reason(info, raw_name)
+            normalized_parts = PurePosixPath(raw_name.replace("\\\\", "/")).parts
+            if len(normalized_parts) > MAX_PATH_DEPTH:
+                state.record_incomplete(origin, raw_name, "path-depth-limit")
+                continue
+            if info.file_size > 0 and (
+                info.compress_size <= 0
+                or info.file_size / max(info.compress_size, 1) > MAX_COMPRESSION_RATIO
+            ):
+                state.record_incomplete(origin, raw_name, "compression-ratio-limit")
+                continue
             # Skip only ordinary directories. A symlink/special/traversal directory
             # entry must be recorded just like an unsafe file member.
             if info.is_dir() and unsafe_reason is None:

@@ -1,9 +1,6 @@
 name: issue-44-public-secret-audit
 
 on:
-  push:
-    branches:
-      - security/issue-44-audit-main-2026-11-27
   pull_request:
     branches:
       - main
@@ -14,8 +11,11 @@ on:
     paths:
       - ".github/workflows/issue-44-security-audit.yml"
       - ".github/workflows/issue-44-artifact-forensics.yml"
+      - ".github/workflows/issue-44-incremental-artifact-scan.yml"
       - "scripts/security/issue-44-audit.py"
       - "scripts/security/issue-44-artifact-forensics.py"
+      - "scripts/security/issue-44-wait-deferred-runs.py"
+      - "scripts/security/issue-44-repository-classification.py"
       - "scripts/security/issue-44-gitleaks.toml"
       - "tests/security/**"
   workflow_dispatch:
@@ -66,6 +66,13 @@ jobs:
           grep -q -- '--log-opts' "$RUNNER_TEMP/gitleaks-git-help.txt"
           grep -q -- '--report-path' "$RUNNER_TEMP/gitleaks-dir-help.txt"
           echo "GITLEAKS_VERSION=$VERSION CHECKSUM=VERIFIED CLI_HELP=READ"
+
+      - name: Run Issue 44 audit-tooling regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/security/issue-44-audit.py scripts/security/issue-44-artifact-forensics.py scripts/security/issue-44-wait-deferred-runs.py
+          python3 -m unittest discover -s tests/security -p 'test_issue_44_*.py' -v
 
       - name: Scan history, files, Actions logs/artifacts and public discussion
         env:

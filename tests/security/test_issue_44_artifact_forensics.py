@@ -126,6 +126,62 @@ class ArtifactForensicsTests(unittest.TestCase):
             MODULE.inspect_zip(source, exposure / "1", "run:1/artifact:1/broken", state)
             self.assertEqual(state.incomplete[0]["reason"], "invalid-or-unreadable-zip")
 
+
+    def test_zip_compression_ratio_limit_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, exposure = root / "compressed.zip", root / "extracted"
+            exposure.mkdir()
+            with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("large.txt", b"A" * (2 * 1024 * 1024))
+            state = MODULE.ScanState(exposure)
+            MODULE.inspect_zip(source, exposure / "1", "run:1/artifact:1/compressed", state)
+            self.assertTrue(any(item["reason"] == "compression-ratio-limit" for item in state.incomplete))
+            self.assertFalse(any(exposure.rglob("large.txt")))
+
+    def test_archive_entry_count_limit_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, exposure = root / "many.zip", root / "extracted"
+            exposure.mkdir()
+            make_zip(source, {"one.txt": b"1", "two.txt": b"2"})
+            state = MODULE.ScanState(exposure)
+            with mock.patch.object(MODULE, "MAX_ARCHIVE_ENTRIES", 1):
+                MODULE.inspect_zip(source, exposure / "2", "run:2/artifact:2/many", state)
+            self.assertEqual(state.incomplete[0]["reason"], "archive-entry-count-limit")
+            self.assertEqual(state.total_files, 0)
+
+    def test_excessive_member_path_depth_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, exposure = root / "deep.zip", root / "extracted"
+            exposure.mkdir()
+            member = "/".join([f"d{i}" for i in range(MODULE.MAX_PATH_DEPTH + 1)]) + "/file.txt"
+            make_zip(source, {member: b"synthetic"})
+            state = MODULE.ScanState(exposure)
+            MODULE.inspect_zip(source, exposure / "3", "run:3/artifact:3/deep", state)
+            self.assertTrue(any(item["reason"] == "path-depth-limit" for item in state.incomplete))
+            self.assertEqual(state.total_files, 0)
+
+    def test_duplicate_member_names_are_preserved_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, exposure = root / "duplicate.zip", root / "extracted"
+            exposure.mkdir()
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("same.txt", b"first synthetic content")
+                archive.writestr("same.txt", b"second synthetic content")
+            state = MODULE.ScanState(exposure)
+            MODULE.inspect_zip(source, exposure / "4", "run:4/artifact:4/duplicate", state)
+            self.assertEqual(state.incomplete, [])
+            self.assertEqual(state.total_files, 2)
+            self.assertEqual(len(state.manifest), 2)
+            extracted = list((exposure / "4").rglob("same.txt"))
+            self.assertEqual(len(extracted), 2)
+            self.assertEqual({item.read_bytes() for item in extracted}, {
+                b"first synthetic content", b"second synthetic content"
+            })
+
     def test_inventory_rejects_missing_or_duplicate_items(self):
         with self.assertRaises(MODULE.ForensicsError):
             MODULE.validate_inventory([{"id": 1}], 2)

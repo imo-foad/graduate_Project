@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile scripts/security/issue-44-artifact-forensics.py
-          python3 -m unittest discover -s tests/security -p 'test_issue_44_artifact_forensics.py' -v
+          python3 -m unittest discover -s tests/security -p 'test_issue_44_*.py' -v
 
       - name: Download and inspect retained Actions run logs and artifacts without unsafe extraction
         env:

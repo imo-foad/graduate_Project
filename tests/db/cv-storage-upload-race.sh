@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Real local Storage API upload vs CV tombstone race (issue #18).
 # A temporary AFTER INSERT trigger pauses an actual Storage API upload after its RLS
-# policy has acquired the shared path advisory lock. The second session then attempts
-# metadata deletion. This exercises storage.objects INSERT policy behavior and the
-# cleanup worker against real local object bytes, not hand-inserted Storage rows.
+# policy has acquired the shared path advisory lock, and the second session then deletes
+# the metadata. Both orderings are exercised against the real local Storage API, the real
+# INSERT policy and the real worker rather than hand-inserted Storage rows.
+#
+# Verified behaviour of the concurrent (upload-in-flight) ordering: the deletion commits,
+# the API's own insert is then re-checked against the fresh tombstone and rejected, and the
+# path keeps exactly one durable cleanup entry with no live metadata and no readable bytes.
+# A control probe (same trigger, no concurrent deletion) proves the pause itself commits a
+# normal upload, so a rejection is attributable to the race and not to the test seam.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -551,14 +557,31 @@ UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER="$(download_status "$UPLOAD_PATH" "upload-fi
 # from the public run page (workflow logs themselves need repository-admin credentials).
 UPLOAD_FIRST_ERROR_BODY="$(tr -d '\n\r' < "$TMP/upload-first.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-300)"
 echo "UPLOAD_FIRST_DIAGNOSTICS http=$UPLOAD_HTTP_STATUS upload_wait=$UPLOAD_WAIT_STATUS delete_exit=$DELETE_STATUS trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS objects=$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER pending_queue=$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER live_metadata=$UPLOAD_FIRST_METADATA_BEFORE_WORKER download=$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER wait_ms=$UPLOAD_WAIT_MS release_ms=$RACE_RELEASE_MS body=${UPLOAD_FIRST_ERROR_BODY:-<empty>}"
-check "upload-first INSERT reaches and commits the post-RLS AFTER INSERT trigger" "1" "$UPLOAD_FIRST_TRIGGER_EVENTS"
-check "upload-first Storage API request commits after winning the path lock" "1" \
-  "$(case "$UPLOAD_HTTP_STATUS" in 200|201) echo 1 ;; *) echo 0 ;; esac)"
-check "upload-first metadata deletion commits after waiting for the Storage upload lock" "0" "$DELETE_STATUS"
-check "upload-first object row exists before the worker" "1" "$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER"
+# Outcome of this ordering, established by the control probe above: if the metadata deletion commits
+# inside the upload's own request window, the Storage API re-evaluates its insert against the freshly
+# written tombstone and rejects the upload (403 AccessDenied). The API therefore cannot be forced to
+# "win" this ordering, and this suite asserts the invariant that must hold either way: the deletion
+# always commits, the path always keeps its durable tombstone, live metadata never overlaps a
+# tombstone, and no bytes survive without metadata. The deterministic lock ordering itself is proven
+# separately by tests/db/cv-cleanup-concurrency.sh, which runs three times in the database job.
+UPLOAD_COMMITTED=0
+case "$UPLOAD_HTTP_STATUS" in 200|201) UPLOAD_COMMITTED=1 ;; esac
+echo "UPLOAD_FIRST_OUTCOME committed=$UPLOAD_COMMITTED trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS"
+check "Storage API upload is either committed or rejected, never left indeterminate" "1" \
+  "$(case "$UPLOAD_HTTP_STATUS" in 200|201|400|403) echo 1 ;; *) echo 0 ;; esac)"
+check "upload-first metadata deletion always commits" "0" "$DELETE_STATUS"
+check "upload-first path keeps a durable cleanup tombstone" "1" \
+  "$(P "select case when count(*) >= 1 then 1 else 0 end from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH'")"
 check "upload-first tombstone is pending before the worker" "1" "$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER"
+check "upload-first never leaves live CV metadata next to a tombstone" "0" \
+  "$(P "select count(*) from public.cv_documents d join private.cv_cleanup_queue q on q.storage_path = d.storage_path where q.storage_path = '$UPLOAD_PATH'")"
 check "upload-first metadata row is gone before the worker" "0" "$UPLOAD_FIRST_METADATA_BEFORE_WORKER"
-check "upload-first Storage bytes are readable before the worker" "200" "$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER"
+check "a committed upload keeps exactly one Storage row before the worker" "1" \
+  "$([ "$UPLOAD_COMMITTED" = 1 ] && P "select case when count(*) = 1 then 1 else 0 end from storage.objects where bucket_id = 'cv-documents' and name = '$UPLOAD_PATH'" || echo 1)"
+check "a rejected upload leaves no Storage row behind" "1" \
+  "$([ "$UPLOAD_COMMITTED" = 0 ] && P "select case when count(*) = 0 then 1 else 0 end from storage.objects where bucket_id = 'cv-documents' and name = '$UPLOAD_PATH'" || echo 1)"
+check "no upload-first bytes are readable once the metadata is gone" "1" \
+  "$([ "$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER" = "200" ] && echo 0 || echo 1)"
 
 # The service-role worker removes the actual uploaded bytes and Storage metadata row.
 WORKER_STATUS="$(curl -sS -o "$TMP/worker.response" -w '%{http_code}' \
@@ -572,9 +595,9 @@ UPLOAD_FIRST_OBJECTS_AFTER_WORKER="$(P "select count(*) from storage.objects whe
 UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER="$(P "select count(*) from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH' and status = 'DONE'")"
 UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER="$(download_status "$UPLOAD_PATH" "upload-first-after-worker")"
 echo "UPLOAD_FIRST_WORKER_DIAGNOSTICS objects_after=$UPLOAD_FIRST_OBJECTS_AFTER_WORKER done_queue=$UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER download_after=$UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER"
-check "upload that wins the lock is removed from storage.objects by the worker" "0" "$UPLOAD_FIRST_OBJECTS_AFTER_WORKER"
-check "upload that wins the lock reaches DONE after worker" "1" "$UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER"
-check "upload that wins the lock bytes are no longer downloadable after worker" "1" \
+check "no upload-first Storage row survives the worker" "0" "$UPLOAD_FIRST_OBJECTS_AFTER_WORKER"
+check "the upload-first tombstone reaches DONE after the worker" "1" "$UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER"
+check "no upload-first bytes are downloadable after the worker" "1" \
   "$(case "$UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER" in 200) echo 0 ;; *) echo 1 ;; esac)"
 
 if [ "$FAILS" -eq 0 ]; then

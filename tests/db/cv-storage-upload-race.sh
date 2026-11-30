@@ -36,6 +36,7 @@ USER_TOKEN=""
 DELETE_PATH=""
 UPLOAD_PATH=""
 PREFLIGHT_PATH=""
+PROBE_PATH=""
 DELETE_DOC=""
 UPLOAD_DOC=""
 BARRIER_PID=""
@@ -249,7 +250,7 @@ cleanup() {
      drop schema if exists issue18_storage_race cascade;" >/dev/null 2>&1
 
   if [ -n "$USER_TOKEN" ]; then
-    for object_path in "$DELETE_PATH" "$UPLOAD_PATH" "$PREFLIGHT_PATH"; do
+    for object_path in "$DELETE_PATH" "$UPLOAD_PATH" "$PREFLIGHT_PATH" "$PROBE_PATH"; do
       [ -n "$object_path" ] || continue
       curl -sS -o /dev/null -X DELETE \
         "$SUPABASE_URL/storage/v1/object/cv-documents/$object_path" \
@@ -331,6 +332,7 @@ chmod 600 "$TMP/cv.pdf"
 DELETE_PATH="$OWNER/issue18-delete-first-$TAG.pdf"
 UPLOAD_PATH="$OWNER/issue18-upload-first-$TAG.pdf"
 PREFLIGHT_PATH="$OWNER/issue18-preflight-$TAG.pdf"
+PROBE_PATH="$OWNER/issue18-pause-probe-$TAG.pdf"
 
 P "insert into public.cv_documents (graduate_id, storage_path, file_type, size_bytes)
    values ('$OWNER', '$DELETE_PATH', 'pdf', 128)
@@ -415,6 +417,57 @@ check "exact-path preflight leaves no Storage row before the race" "0" \
 check "upload-first object path starts without a Storage object row" "0" \
   "$(P "select count(*) from storage.objects where bucket_id = 'cv-documents' and name = '$UPLOAD_PATH'")"
 
+# One temporary AFTER INSERT trigger pauses an actual Storage API upload after its RLS policy has
+# acquired the shared path advisory lock. It is installed once and reused by the control probe and
+# by ordering B, so both go through the identical production policy and lock protocol.
+UPLOAD_BARRIER=918180000000001102
+P "create schema issue18_storage_race;
+   create table issue18_storage_race.upload_first_insert_events (
+     storage_path text primary key,
+     backend_pid integer not null,
+     txid bigint not null,
+     inserted_at timestamptz not null default now()
+   );
+   create function issue18_storage_race.pause_storage_insert()
+   returns trigger language plpgsql security definer set search_path = ''
+   as \$pause\$
+   begin
+     if new.bucket_id = 'cv-documents' and new.name in ('$UPLOAD_PATH', '$PROBE_PATH') then
+       raise log 'ISSUE18_TEST_UPLOAD_AFTER_INSERT_TRIGGER_REACHED';
+       insert into issue18_storage_race.upload_first_insert_events(storage_path, backend_pid, txid)
+       values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
+       on conflict (storage_path) do nothing;
+       -- Transaction-scoped: released by the upload's own COMMIT/ROLLBACK, so a cancelled
+       -- statement can never leave a session lock behind in the API's pooled connection.
+       perform pg_catalog.pg_advisory_xact_lock($UPLOAD_BARRIER);
+     end if;
+     return new;
+   end
+   \$pause\$;
+   create trigger zz_issue18_pause_storage_insert
+   after insert on storage.objects
+   for each row execute function issue18_storage_race.pause_storage_insert();" >/dev/null
+
+# Control probe: the same trigger pausing a real Storage API upload with NO concurrent deletion must
+# still commit. A failure here isolates the pause from the race it is meant to prove.
+start_barrier "$UPLOAD_BARRIER" "UPLOAD_BARRIER_READY"
+upload_in_background "$PROBE_PATH" "pause-probe"
+wait_for_storage_insert_lock_wait "$UPLOAD_BARRIER" "UPLOAD_BARRIER" "pause probe INSERT waits inside the test trigger"
+release_barrier "PROBE_BARRIER_RELEASED"
+set +e
+wait "$UPLOAD_PID"; PROBE_WAIT_STATUS=$?
+set -e
+UPLOAD_PID=""
+PROBE_HTTP_STATUS="$(cat "$TMP/pause-probe.status" 2>/dev/null || echo 000)"
+PROBE_BODY="$(tr -d '\n\r' < "$TMP/pause-probe.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-200)"
+check "a paused Storage API upload commits without any concurrent deletion" "1" \
+  "$(case "$PROBE_HTTP_STATUS" in 200|201) echo 1 ;; *) echo 0 ;; esac)"
+[ "$PROBE_WAIT_STATUS" -eq 0 ] && { [ "$PROBE_HTTP_STATUS" = "200" ] || [ "$PROBE_HTTP_STATUS" = "201" ]; } || \
+  echo "PAUSE_PROBE_DIAGNOSTICS http=$PROBE_HTTP_STATUS body=${PROBE_BODY:-<empty>}" >&2
+curl -sS -o /dev/null -X DELETE "$SUPABASE_URL/storage/v1/object/cv-documents/$PROBE_PATH" \
+  -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $USER_TOKEN" >/dev/null 2>&1 || true
+P "delete from issue18_storage_race.upload_first_insert_events where storage_path = '$PROBE_PATH'" >/dev/null
+
 # Ordering A: deletion acquires the shared path lock and remains uncommitted.
 DELETE_PATH_LOCK="$(P "select pg_catalog.hashtextextended('$DELETE_PATH', 18082026::bigint)")"
 assert_lock_key "$DELETE_PATH_LOCK" "DELETE_PATH_LOCK" "computed before delete-first ordering"
@@ -454,37 +507,9 @@ check "delete-first tombstone is committed with no live CV metadata" "0" \
 
 UPLOAD_PATH_LOCK="$(P "select pg_catalog.hashtextextended('$UPLOAD_PATH', 18082026::bigint)")"
 assert_lock_key "$UPLOAD_PATH_LOCK" "UPLOAD_PATH_LOCK" "computed before upload-first ordering"
-# Ordering B: the real Storage API INSERT passes its RLS WITH CHECK first. A temporary
+# Ordering B: the real Storage API INSERT passes its RLS WITH CHECK first. The temporary
 # AFTER INSERT trigger pauses that same transaction before commit. The RLS policy has already
 # acquired the production path advisory lock; metadata deletion must wait for it to commit.
-UPLOAD_BARRIER=918180000000001102
-P "create schema issue18_storage_race;
-   create table issue18_storage_race.upload_first_insert_events (
-     storage_path text primary key,
-     backend_pid integer not null,
-     txid bigint not null,
-     inserted_at timestamptz not null default now()
-   );
-   create function issue18_storage_race.pause_storage_insert()
-   returns trigger language plpgsql security definer set search_path = ''
-   as \$pause\$
-   begin
-     if new.bucket_id = 'cv-documents' and new.name = '$UPLOAD_PATH' then
-       raise log 'ISSUE18_TEST_UPLOAD_AFTER_INSERT_TRIGGER_REACHED';
-       insert into issue18_storage_race.upload_first_insert_events(storage_path, backend_pid, txid)
-       values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
-       on conflict (storage_path) do nothing;
-       -- Transaction-scoped: released by the upload's own COMMIT/ROLLBACK, so a cancelled
-       -- statement can never leave a session lock behind in the API's pooled connection.
-       perform pg_catalog.pg_advisory_xact_lock($UPLOAD_BARRIER);
-     end if;
-     return new;
-   end
-   \$pause\$;
-   create trigger zz_issue18_pause_storage_insert
-   after insert on storage.objects
-   for each row execute function issue18_storage_race.pause_storage_insert();" >/dev/null
-
 start_barrier "$UPLOAD_BARRIER" "UPLOAD_BARRIER_READY"
 RACE_START_MS="$(date +%s%3N)"
 upload_in_background "$UPLOAD_PATH" "upload-first"

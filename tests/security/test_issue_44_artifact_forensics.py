@@ -243,6 +243,34 @@ class ArtifactForensicsTests(unittest.TestCase):
             self.assertEqual(classified[0]["verdict"], "LOCAL_EPHEMERAL_NOT_HOSTED")
             self.assertEqual(unresolved, [])
 
+    def test_timestamped_actions_log_with_runner_masked_database_url_is_classified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            key = "sb_secret_" + ("I" * 22) + "_" + ("J" * 8)
+            source, line_number = self._local_supabase_startup_log(key)
+            lines = source.splitlines()
+            lines = [
+                line.replace(
+                    "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+                    "***127.0.0.1:54322/postgres",
+                )
+                for line in lines
+            ]
+            source = "\\n".join(
+                "2026-11-24T13:24:50.5924146Z " + line
+                for line in lines
+            )
+            fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
+            with mock.patch.object(
+                MODULE, "LOCAL_SUPABASE_DEFAULT_SECRET_SHA256", frozenset({fingerprint})
+            ):
+                classified, unresolved = self._classify_single(
+                    Path(temporary), "0_database.txt", source,
+                    rule_id="supabase-secret-key", line_number=line_number,
+                )
+            self.assertEqual(classified[0]["classification"], "LOCAL_SUPABASE_CREDENTIAL")
+            self.assertEqual(classified[0]["verdict"], "LOCAL_EPHEMERAL_NOT_HOSTED")
+            self.assertEqual(unresolved, [])
+
     def test_real_looking_key_with_local_urls_but_different_fingerprint_stays_unresolved(self):
         with tempfile.TemporaryDirectory() as temporary:
             key = "sb_secret_" + ("C" * 22) + "_" + ("D" * 8)

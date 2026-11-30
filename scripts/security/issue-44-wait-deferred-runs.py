@@ -7,6 +7,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 
 API_VERSION = "2022-11-28"
 PAGE_SIZE = 100
@@ -126,7 +127,7 @@ def collect_run_statuses(repo: str, token: str, created_after: str) -> dict[int,
     expected: int | None = None
     for page in range(1, MAX_PAGES + 1):
         query = urllib.parse.urlencode({
-            "created": ">=" + created_after,
+            "created": created_after + ".." + datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "per_page": PAGE_SIZE,
             "page": page,
         })

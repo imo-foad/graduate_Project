@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import unittest
+import urllib.parse
 import urllib.error
 from unittest import mock
 from pathlib import Path
@@ -30,6 +31,16 @@ class DeferredRunWaiterTests(unittest.TestCase):
     def test_inventory_count_mismatch_fails_closed(self):
         with self.assertRaisesRegex(MODULE.DeferredRunError, "total_count"):
             MODULE.validate_run_inventory([{"id": 11, "status": "completed"}], 2)
+
+    def test_inventory_uses_closed_utc_created_range_for_pagination(self):
+        payload = {"total_count": 1, "workflow_runs": [{"id": 11, "status": "completed"}]}
+        with mock.patch.object(MODULE, "api_json_with_retry", return_value=payload) as request:
+            statuses = MODULE.collect_run_statuses("owner/repo", "synthetic-test-token", "2026-11-27T05:00:29Z")
+        self.assertEqual(statuses, {11: "completed"})
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.call_args.args[0]).query)
+        created = query["created"][0]
+        self.assertTrue(created.startswith("2026-11-27T05:00:29Z.."))
+        self.assertIn("T", created.split("..", 1)[1])
 
     def test_duplicate_inventory_ids_fail_closed(self):
         with self.assertRaisesRegex(MODULE.DeferredRunError, "duplicate"):

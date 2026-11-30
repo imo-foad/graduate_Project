@@ -284,7 +284,7 @@ class ArtifactForensicsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             key = "sb_secret_" + ("O" * 22) + "_" + ("P" * 8)
             source, line_number = self._local_supabase_status_log(
-                key, "Reference URL: https://hosted-project.supabase.co\\n"
+                key, "Reference URL: https://hosted-project.supabase.co\n"
             )
             fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
             with mock.patch.object(

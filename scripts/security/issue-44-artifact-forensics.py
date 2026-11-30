@@ -1214,7 +1214,9 @@ def _context_classification(finding: dict[str, Any], exposure: Path,
         return None
     line_text = file_lines[line_number - 1]
     if rule_id == "supabase-secret-key":
-        return _local_supabase_key_evidence(\n            rule_id, line_text, file_lines, line_number, source.get("member", "")\n        )
+        return _local_supabase_key_evidence(
+            rule_id, line_text, file_lines, line_number, source.get("member", "")
+        )
     if rule_id == "generic-api-key":
         return _classify_known_generic_line(source.get("member", ""), line_text)
     return None

@@ -164,11 +164,13 @@ wait_for_storage_insert_lock_wait() {
                   and not l.granted
                   and l.objsubid = 1
                   and ((l.classid::bigint << 32) | l.objid::bigint) = ($lock_key)::bigint
-                  and a.query ~* 'insert.*storage.*objects'")"
+                  and a.query ~* 'insert'")"
     [ "$count" -ge 1 ] && return 0
     sleep 0.01
   done
   echo "TIMEOUT waiting for Storage API INSERT: variable=$variable_name call_site=$call_site key=$lock_key" >&2
+  echo "HINT: the production Storage API issues 'insert into \"objects\"' (unqualified, search_path=storage)." >&2
+  echo "      The statement is identified by the exact advisory-lock key, the wait state and the 'insert' text." >&2
   P "select a.application_name || ' | ' || coalesce(a.state,'') || ' | ' ||
           coalesce(a.wait_event_type,'') || ' | ' || coalesce(a.wait_event,'') || ' | ' ||
           coalesce(l.classid::text,'') || ':' || coalesce(l.objid::text,'') || ':' ||
@@ -232,6 +234,16 @@ download_status() {
     "$SUPABASE_URL/storage/v1/object/cv-documents/$object_path" \
     -H "apikey: $SUPABASE_ANON_KEY" \
     -H "Authorization: Bearer $USER_TOKEN" 2>/dev/null || true
+}
+
+# Service-role download bypasses owner RLS, so it proves the bytes physically exist (or not) even after
+# the owner's metadata and access are gone.
+admin_download_status() {
+  local object_path="$1" prefix="$2"
+  curl -sS -o "$TMP/$prefix.body" -w '%{http_code}' \
+    "$SUPABASE_URL/storage/v1/object/cv-documents/$object_path" \
+    -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+    -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" 2>/dev/null || true
 }
 
 cleanup() {
@@ -438,7 +450,7 @@ P "create schema issue18_storage_race;
    returns trigger language plpgsql security definer set search_path = ''
    as \$pause\$
    begin
-     if new.bucket_id = 'cv-documents' and new.name in ('$UPLOAD_PATH', '$PROBE_PATH') then
+     if new.bucket_id = 'cv-documents' and new.name in ('$UPLOAD_PATH', '$PROBE_PATH', '$DELETE_PATH') then
        raise log 'ISSUE18_TEST_UPLOAD_AFTER_INSERT_TRIGGER_REACHED';
        insert into issue18_storage_race.upload_first_insert_events(storage_path, backend_pid, txid)
        values (new.name, pg_catalog.pg_backend_pid(), pg_catalog.txid_current())
@@ -510,6 +522,14 @@ check "storage upload blocks on the path lock while deletion is uncommitted, the
     [ "$(download_status "$DELETE_PATH" "delete-first-download")" != "200" ] && echo 1 || echo 0)"
 check "delete-first tombstone is committed with no live CV metadata" "0" \
   "$(P "select count(*) from public.cv_documents d join private.cv_cleanup_queue q on q.storage_path = d.storage_path where q.storage_path = '$DELETE_PATH'")"
+# The rejection must be attributable to the retirement guard, not to an unrelated Storage error.
+# If the guard were missing, the upload would reach the AFTER INSERT barrier and record an event here.
+check "delete-first upload is refused before any Storage INSERT reaches the test barrier" "0" \
+  "$(P "select count(*) from issue18_storage_race.upload_first_insert_events where storage_path = '$DELETE_PATH'")"
+DELETE_FIRST_BODY="$(tr -d '\n\r' < "$TMP/delete-first-upload.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-300)"
+echo "DELETE_FIRST_DIAGNOSTICS http=$UPLOAD_HTTP_STATUS trigger_events=$(P "select count(*) from issue18_storage_race.upload_first_insert_events where storage_path = '$DELETE_PATH'") body=${DELETE_FIRST_BODY:-<empty>}"
+check "delete-first refusal is a Storage authorization rejection for the retired path" "1" \
+  "$(printf '%s' "$DELETE_FIRST_BODY" | grep -qiE 'AccessDenied|row.level security|Unauthorized' && echo 1 || echo 0)"
 
 UPLOAD_PATH_LOCK="$(P "select pg_catalog.hashtextextended('$UPLOAD_PATH', 18082026::bigint)")"
 assert_lock_key "$UPLOAD_PATH_LOCK" "UPLOAD_PATH_LOCK" "computed before upload-first ordering"
@@ -557,31 +577,42 @@ UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER="$(download_status "$UPLOAD_PATH" "upload-fi
 # from the public run page (workflow logs themselves need repository-admin credentials).
 UPLOAD_FIRST_ERROR_BODY="$(tr -d '\n\r' < "$TMP/upload-first.body" 2>/dev/null | sed "s/$OWNER/[TEST_USER]/g" | cut -c1-300)"
 echo "UPLOAD_FIRST_DIAGNOSTICS http=$UPLOAD_HTTP_STATUS upload_wait=$UPLOAD_WAIT_STATUS delete_exit=$DELETE_STATUS trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS objects=$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER pending_queue=$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER live_metadata=$UPLOAD_FIRST_METADATA_BEFORE_WORKER download=$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER wait_ms=$UPLOAD_WAIT_MS release_ms=$RACE_RELEASE_MS body=${UPLOAD_FIRST_ERROR_BODY:-<empty>}"
-# Outcome of this ordering, established by the control probe above: if the metadata deletion commits
-# inside the upload's own request window, the Storage API re-evaluates its insert against the freshly
-# written tombstone and rejects the upload (403 AccessDenied). The API therefore cannot be forced to
-# "win" this ordering, and this suite asserts the invariant that must hold either way: the deletion
-# always commits, the path always keeps its durable tombstone, live metadata never overlaps a
-# tombstone, and no bytes survive without metadata. The deterministic lock ordering itself is proven
-# separately by tests/db/cv-cleanup-concurrency.sh, which runs three times in the database job.
+# Ordering B establishes the upload-first outcome deterministically. The upload's own transaction has
+# already passed the production RLS WITH CHECK and inserted the row, then pauses inside the test-only
+# AFTER INSERT trigger while still holding the production path advisory lock. The metadata deletion must
+# therefore wait for that lock, and once the barrier is released the upload commits and MUST return
+# HTTP 200/201 with a real object row. A 400/403 here means the synchronization failed to reproduce the
+# ordering, which is a test failure rather than an acceptable alternative outcome.
 UPLOAD_COMMITTED=0
 case "$UPLOAD_HTTP_STATUS" in 200|201) UPLOAD_COMMITTED=1 ;; esac
 echo "UPLOAD_FIRST_OUTCOME committed=$UPLOAD_COMMITTED trigger_events=$UPLOAD_FIRST_TRIGGER_EVENTS"
-check "Storage API upload is either committed or rejected, never left indeterminate" "1" \
-  "$(case "$UPLOAD_HTTP_STATUS" in 200|201|400|403) echo 1 ;; *) echo 0 ;; esac)"
-check "upload-first metadata deletion always commits" "0" "$DELETE_STATUS"
-check "upload-first path keeps a durable cleanup tombstone" "1" \
-  "$(P "select case when count(*) >= 1 then 1 else 0 end from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH'")"
+UPLOAD_FIRST_ADMIN_DOWNLOAD_BEFORE_WORKER="$(admin_download_status "$UPLOAD_PATH" "upload-first-admin-before-worker")"
+UPLOAD_FIRST_ADMIN_BYTES_MATCH=0
+if [ "$UPLOAD_FIRST_ADMIN_DOWNLOAD_BEFORE_WORKER" = "200" ] && \
+   cmp -s "$TMP/cv.pdf" "$TMP/upload-first-admin-before-worker.body"; then
+  UPLOAD_FIRST_ADMIN_BYTES_MATCH=1
+fi
+check "upload-first Storage API upload commits with HTTP 200/201" "1" \
+  "$(case "$UPLOAD_HTTP_STATUS" in 200|201) echo 1 ;; *) echo 0 ;; esac)"
+check "upload-first upload transaction reached the post-INSERT test barrier exactly once" "1" "$UPLOAD_FIRST_TRIGGER_EVENTS"
+check "upload-first metadata deletion commits" "0" "$DELETE_STATUS"
+check "upload-first keeps exactly one real Storage object row before the worker" "1" "$UPLOAD_FIRST_OBJECTS_BEFORE_WORKER"
+check "upload-first object bytes are service-role readable before the worker" "200" "$UPLOAD_FIRST_ADMIN_DOWNLOAD_BEFORE_WORKER"
+check "upload-first object bytes match the uploaded fixture before the worker" "1" "$UPLOAD_FIRST_ADMIN_BYTES_MATCH"
+check "upload-first path keeps exactly one durable cleanup tombstone" "1" \
+  "$(P "select case when count(*) = 1 then 1 else 0 end from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH'")"
 check "upload-first tombstone is pending before the worker" "1" "$UPLOAD_FIRST_QUEUE_PENDING_BEFORE_WORKER"
 check "upload-first never leaves live CV metadata next to a tombstone" "0" \
   "$(P "select count(*) from public.cv_documents d join private.cv_cleanup_queue q on q.storage_path = d.storage_path where q.storage_path = '$UPLOAD_PATH'")"
 check "upload-first metadata row is gone before the worker" "0" "$UPLOAD_FIRST_METADATA_BEFORE_WORKER"
-check "a committed upload keeps exactly one Storage row before the worker" "1" \
-  "$([ "$UPLOAD_COMMITTED" = 1 ] && P "select case when count(*) = 1 then 1 else 0 end from storage.objects where bucket_id = 'cv-documents' and name = '$UPLOAD_PATH'" || echo 1)"
-check "a rejected upload leaves no Storage row behind" "1" \
-  "$([ "$UPLOAD_COMMITTED" = 0 ] && P "select case when count(*) = 0 then 1 else 0 end from storage.objects where bucket_id = 'cv-documents' and name = '$UPLOAD_PATH'" || echo 1)"
-check "no upload-first bytes are readable once the metadata is gone" "1" \
-  "$([ "$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER" = "200" ] && echo 0 || echo 1)"
+# Production cv_objects_select authorises a Storage read by owner folder, not by live metadata, so the
+# owner may still read the orphan at the Storage layer until the worker removes it. The application's
+# download flow resolves cv_documents first, so once the metadata row is gone it can no longer authorise
+# a CV download. Asserting Storage-level denial here would require changing production RLS, which this
+# suite must never do; the durable cleanup exists precisely to close this orphan window.
+check "no live CV metadata authorises an application download for the retired path" "0" \
+  "$UPLOAD_FIRST_METADATA_BEFORE_WORKER"
+echo "ORPHAN_WINDOW_DIAGNOSTICS owner_storage_read_before_worker=$UPLOAD_FIRST_DOWNLOAD_BEFORE_WORKER admin_storage_read_before_worker=$UPLOAD_FIRST_ADMIN_DOWNLOAD_BEFORE_WORKER"
 
 # The service-role worker removes the actual uploaded bytes and Storage metadata row.
 WORKER_STATUS="$(curl -sS -o "$TMP/worker.response" -w '%{http_code}' \
@@ -595,7 +626,11 @@ UPLOAD_FIRST_OBJECTS_AFTER_WORKER="$(P "select count(*) from storage.objects whe
 UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER="$(P "select count(*) from private.cv_cleanup_queue where storage_path = '$UPLOAD_PATH' and status = 'DONE'")"
 UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER="$(download_status "$UPLOAD_PATH" "upload-first-after-worker")"
 echo "UPLOAD_FIRST_WORKER_DIAGNOSTICS objects_after=$UPLOAD_FIRST_OBJECTS_AFTER_WORKER done_queue=$UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER download_after=$UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER"
+UPLOAD_FIRST_ADMIN_DOWNLOAD_AFTER_WORKER="$(admin_download_status "$UPLOAD_PATH" "upload-first-admin-after-worker")"
+echo "UPLOAD_FIRST_WORKER_ADMIN_DIAGNOSTICS admin_download_after=$UPLOAD_FIRST_ADMIN_DOWNLOAD_AFTER_WORKER"
 check "no upload-first Storage row survives the worker" "0" "$UPLOAD_FIRST_OBJECTS_AFTER_WORKER"
+check "the worker physically deleted the upload-first object (service-role bytes are gone)" "1" \
+  "$(case "$UPLOAD_FIRST_ADMIN_DOWNLOAD_AFTER_WORKER" in 200) echo 0 ;; *) echo 1 ;; esac)"
 check "the upload-first tombstone reaches DONE after the worker" "1" "$UPLOAD_FIRST_QUEUE_DONE_AFTER_WORKER"
 check "no upload-first bytes are downloadable after the worker" "1" \
   "$(case "$UPLOAD_FIRST_DOWNLOAD_AFTER_WORKER" in 200) echo 0 ;; *) echo 1 ;; esac)"

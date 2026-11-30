@@ -30,7 +30,7 @@ class Workflow(unittest.TestCase):
     def test_existing_jobs_preserved(self):
         self.assertTrue({"static", "database"} <= set(WF["jobs"]))
         r = runs("static")
-        for needle in ("npm test", "tests/contract_openapi.py", "bash -n scripts/run-db-tests.sh scripts/run-local-integrations.sh tests/db/concurrency.sh tests/db/cv-cleanup-concurrency.sh", "node --check tests/integration/local-supabase.integration.mjs", "node --check tests/integration/cv-parse.integration.mjs", "node --check tests/integration/career-cohort.integration.mjs", "node --check tests/integration/onboarding.integration.mjs", "node --check tests/integration/rate-limits.integration.mjs"): self.assertIn(needle, r)
+        for needle in ("npm test", "tests/contract_openapi.py", "bash -n scripts/run-db-tests.sh scripts/run-local-integrations.sh tests/db/concurrency.sh tests/db/cv-cleanup-concurrency.sh", "node --check tests/integration/local-supabase.integration.mjs", "node --check tests/integration/cv-parse.integration.mjs", "node --check tests/integration/career-cohort.integration.mjs", "node --check tests/integration/onboarding.integration.mjs", "node --check tests/integration/registration.integration.mjs", "node --check tests/integration/rate-limits.integration.mjs"): self.assertIn(needle, r)
 
     def test_database_job_prepares_and_runs_real_tests(self):
         r = runs("database")
@@ -88,7 +88,7 @@ class Scripts(unittest.TestCase):
     def test_run_script_covers_all_phases_and_migrations(self):
         s = SCRIPTS["scripts/run-db-tests.sh"]
         for needle in ("supabase start", "supabase db reset", "build:seed", "supabase test db", "concurrency.sh", "run-local-integrations.sh", "schema_migrations",
-                       "01_register_for_event", "05_recommendation_cache", "06_company_workflow", "07_admin_company_controls", "08_cv_parse_lifecycle", "09_cv_intelligence", "10_cancelled_scope_guard", "12_social_feed", "13_social_moderation_rate_limits", "14_secure_graduate_onboarding", "15_three_type_scope", "16_cv_cleanup_queue", "17_recommendation_availability", "18_identity_and_organizations", "set -euo pipefail"):
+                       "01_register_for_event", "05_recommendation_cache", "06_company_workflow", "07_admin_company_controls", "08_cv_parse_lifecycle", "09_cv_intelligence", "10_cancelled_scope_guard", "12_social_feed", "13_social_moderation_rate_limits", "14_secure_graduate_onboarding", "15_three_type_scope", "16_cv_cleanup_queue", "17_recommendation_availability", "18_identity_and_organizations", "20_synthetic_identity_registry", "set -euo pipefail"):
             self.assertIn(needle, s)
         self.assertNotRegex(s, r"0001\.\.0006")
         migration_dir = os.path.join(ROOT, "supabase/migrations")
@@ -144,7 +144,34 @@ class Scripts(unittest.TestCase):
                        "graduate_skills", "cv_suggestions", "Python, Machine Learning, Statistics", "Data Analyst", "score_breakdown", "current_level", "review_cv_suggestions", "get_career_market_insights", "record_recommendation_interaction", "Advanced TypeScript"):
             self.assertIn(needle, cv_http)
         self.assertIn("cv-parse.integration.mjs", runner)
+        self.assertIn("social-feed.integration.mjs", runner)
+        social_http = code(open(os.path.join(ROOT, "tests/integration/social-feed.integration.mjs")).read())
+        self.assertIn("SOCIAL FEED HTTP INTEGRATION PASSED", social_http)
+        self.assertIn('registration_flow: "EMAIL_IDENTITY_VERIFICATION"', social_http)
+        self.assertIn("record_identity_verification", social_http)
+        self.assertIn("finalize_registration", social_http)
+        social_migration = code(open(os.path.join(ROOT, "supabase/migrations/0045_social_multi_actor_media_sharing.sql")).read())
+        social_pgtap = code(open(os.path.join(ROOT, "supabase/tests/database/23_social_multi_actor_media_sharing.test.sql")).read())
+        self.assertIn("'id', o.id", social_migration)
+        self.assertNotIn("'post_id', o.id", social_migration)
+        self.assertIn("shared_post ->> 'id'", social_pgtap)
+        self.assertIn('errorCode(impersonation) === "SOCIAL_ACTOR_NOT_AUTHORIZED"', social_http)
+        self.assertIn("impersonation.status === 403", social_http)
+        self.assertIn("select count(*) from public.social_post_media where storage_path = '${studentPath}'", social_http)
+        self.assertIn('mediaMetadataCount === "0"', social_http)
+        self.assertIn("select status || '|' || reason || '|' || (media_id is not null)::text from private.social_media_cleanup_queue", social_http)
+        self.assertIn('queued === "PENDING|POST_DELETED|true"', social_http)
+        self.assertIn("SYNTHETIC_SEED", social_http)
+        self.assertNotIn("insert into public.profiles", social_http.lower(),
+                         "Auth's handle_new_user trigger provisions profiles and the HUMAN actor")
+        self.assertIn("where profile_id = '${student.id}'", social_http)
+        self.assertIn("where profile_id = '${faculty.id}'", social_http)
+        for needle in ("get_my_social_actors", "create_social_post_v2", "share_social_post", "unshare_social_post",
+                       "/functions/v1/social-media-upload", "social-media", "SOCIAL_ACTOR_NOT_AUTHORIZED",
+                       "SOCIAL_MEDIA_INVALID", "ALREADY_SHARED", "assertLocalDbUrl"):
+            self.assertIn(needle, social_http)
         self.assertIn("onboarding.integration.mjs", runner)
+        self.assertIn("registration.integration.mjs", runner)
         self.assertIn("rate-limits.integration.mjs", runner)
         onboarding_http = code(open(os.path.join(ROOT, "tests/integration/onboarding.integration.mjs")).read())
         rate_http = code(open(os.path.join(ROOT, "tests/integration/rate-limits.integration.mjs")).read())
@@ -208,7 +235,7 @@ class Scripts(unittest.TestCase):
         pgtap = code(open(os.path.join(ROOT, "supabase/tests/database/21_cv_cleanup_lifecycle.test.sql")).read())
         migration = code(open(os.path.join(ROOT, "supabase/migrations/0040_cv_storage_path_retirement_and_locking.sql")).read())
         race = code(open(os.path.join(ROOT, "tests/db/cv-cleanup-concurrency.sh")).read())
-        for needle in ("21_cv_cleanup_lifecycle", "Files=19", "bash tests/db/cv-cleanup-concurrency.sh"):
+        for needle in ("21_cv_cleanup_lifecycle", "22_registration_email_idempotency", "23_profile_career_management", "Files=23", "bash tests/db/cv-cleanup-concurrency.sh", "23_social_multi_actor_media_sharing"):
             self.assertIn(needle, runner)
         self.assertIn("tests/integration/cv-cleanup.integration.mjs", local)
         self.assertIn("createdUsers.push(targetId)", integration)
@@ -223,6 +250,39 @@ class Scripts(unittest.TestCase):
         self.assertIn("pg_stat_activity", race)
         self.assertIn("wait_for_lock_wait", race)
         self.assertIn("CV CLEANUP CONCURRENCY PASSED", race)
+
+    def test_cv_cleanup_http_result_is_independent_of_the_social_feed_suite(self):
+        runner = SCRIPTS["scripts/run-local-integrations.sh"]
+        social = runner.index('require_independent_suite "social-feed-integration.log" "Social Feed HTTP"')
+        cv_cleanup = runner.index('require_independent_suite "cv-cleanup-integration.log" "CV cleanup HTTP"')
+        self.assertLess(social, cv_cleanup, "the CV cleanup suite must start after the captured Social Feed suite")
+        for needle in ("INDEPENDENT_FAILURES=()", "INDEPENDENT_FAILURES+=(\"$label\")", "INDEPENDENT SUITE FAILURES",
+                       "timeout 300s node tests/integration/social-feed.integration.mjs",
+                       "timeout 300s node tests/integration/cv-cleanup.integration.mjs",
+                       "'^CV CLEANUP INTEGRATION PASSED: [1-9][0-9]* checks$'"):
+            self.assertIn(needle, runner)
+        # A failed Social Feed run must still fail the whole integration stage.
+        self.assertIn('if [ "${#INDEPENDENT_FAILURES[@]}" -ne 0 ]; then', runner)
+        self.assertIn("exit 1", runner[cv_cleanup:])
+        # The workflow publishes the CV cleanup result explicitly and never silences it.
+        marker_step = next(s for s in steps("database") if "CV CLEANUP INTEGRATION PASSED" in s.get("run", ""))
+        self.assertEqual(marker_step.get("if"), "always()")
+        self.assertNotIn("|| true", marker_step["run"])
+        self.assertIn("cv-cleanup-integration.log", marker_step["run"])
+
+    def test_profile_career_management_security_is_migration_and_pgtap_covered(self):
+        runner = SCRIPTS["scripts/run-db-tests.sh"]
+        migration = code(open(os.path.join(ROOT, "supabase/migrations/0044_profile_career_management_security.sql")).read())
+        pgtap = code(open(os.path.join(ROOT, "supabase/tests/database/23_profile_career_management.test.sql")).read())
+        self.assertIn("23_profile_career_management", runner)
+        self.assertIn("Files=23", runner)
+        self.assertIn("revoke update (avatar_url) on public.profiles from authenticated", migration)
+        self.assertIn("GRADUATE_PROFILE_REQUIRED", migration)
+        self.assertIn("graduate_profiles", migration)
+        self.assertIn("GRADUATE_PROFILE_REQUIRED", pgtap)
+        self.assertIn("career history cannot be hard-deleted", pgtap)
+        self.assertIn("omitted PATCH fields retain", pgtap)
+        self.assertIn("avatar_url", pgtap)
 
     def test_all_pgtap_files_are_expected_by_the_runner(self):
         on_disk = sorted(f[:-len(".test.sql")] for f in os.listdir(os.path.join(ROOT, "supabase/tests/database")) if f.endswith(".test.sql"))

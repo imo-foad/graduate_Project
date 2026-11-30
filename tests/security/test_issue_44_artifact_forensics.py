@@ -676,6 +676,23 @@ class ArtifactForensicsTests(unittest.TestCase):
         self.assertEqual(attempts["count"], 1)
         sleep.assert_not_called()
 
+    def test_repository_artifact_snapshot_reads_collection_once(self):
+        artifacts = [
+            {"id": 10, "created_at": "2026-11-27T04:00:00Z", "expired": False},
+            {"id": 11, "created_at": "2026-11-27T04:30:00Z", "expired": False},
+        ]
+        with mock.patch.object(
+            MODULE, "list_endpoint", return_value=(artifacts, len(artifacts))
+        ) as listing:
+            inventory, count = MODULE.list_repository_artifacts_snapshot(
+                "https://api.github.com/repos/owner/repo"
+            )
+        self.assertEqual(inventory, artifacts)
+        self.assertEqual(count, 2)
+        listing.assert_called_once_with(
+            "https://api.github.com/repos/owner/repo/actions/artifacts", "artifacts"
+        )
+
     def test_repository_inventory_confirmation_rejects_concurrent_changes(self):
         original = [{"id": 10}, {"id": 11}]
         MODULE.validate_stable_inventory(original, [{"id": 11}, {"id": 10}])

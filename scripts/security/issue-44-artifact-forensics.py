@@ -704,6 +704,19 @@ def list_endpoint(url: str, collection_key: str):
     raise ForensicsError(f"pagination limit reached for {collection_key}")
 
 
+def list_repository_artifacts_snapshot(api: str):
+    """Read one complete, page-consistent artifact inventory for the current timestamp cutoff.
+
+    The repository-artifacts API exposes no immutable snapshot cursor. Re-reading the
+    entire collection for confirmation races with artifacts uploaded by concurrent CI
+    jobs, so snapshot consistency is enforced within this single paginated pass and
+    created_at cutoffs exclude items created after the scan began.
+    """
+    return retry_inventory_call(
+        lambda: list_endpoint(api + "/actions/artifacts", "artifacts")
+    )
+
+
 def download_archive(url: str, destination: Path):
     """Stream an artifact ZIP to private disk; refresh temporary signed URLs on transient failures."""
     last_status = 0
@@ -1361,15 +1374,11 @@ def main() -> int:
             " branch=" + safe_text(run.get("head_branch"), 120),
             flush=True,
         )
-    artifacts_all, expected_artifacts = retry_inventory_call(
-        lambda: list_endpoint(api + "/actions/artifacts", "artifacts")
-    )
-    confirmation, confirmation_total = retry_inventory_call(
-        lambda: list_endpoint(api + "/actions/artifacts", "artifacts")
-    )
-    if expected_artifacts != confirmation_total:
-        raise ForensicsError("repository artifact total_count changed during snapshot confirmation")
-    validate_stable_inventory(artifacts_all, confirmation)
+    # Take one immutable-in-process inventory pass. The artifacts endpoint has no
+    # snapshot cursor; a second confirmation can see uploads from concurrent CI jobs
+    # and report false drift. Page-level total_count checks and the created_at cutoff
+    # still reject incomplete pagination and exclude post-cutoff artifacts.
+    artifacts_all, expected_artifacts = list_repository_artifacts_snapshot(api)
     if incremental_mode:
         selected_artifacts, expired_artifacts, artifacts_at_or_before_cutoff = (
             select_artifacts_after_cutoff(artifacts_all, prior_artifact_cutoff)

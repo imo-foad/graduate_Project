@@ -255,7 +255,7 @@ class ArtifactForensicsTests(unittest.TestCase):
                 )
                 for line in lines
             ]
-            source = "\\n".join(
+            source = "\n".join(
                 "2026-11-24T13:24:50.5924146Z " + line
                 for line in lines
             )

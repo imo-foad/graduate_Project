@@ -891,7 +891,7 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
     # timestamp. Artifact text files do not. Normalize only that exact transport
     # prefix so the same strict CLI row checks work for both source formats.
     timestamp_prefix = re.compile(
-        r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s+"
+        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s+"
     )
     normalized_lines = [
         timestamp_prefix.sub("", item, count=1) for item in file_lines
@@ -908,7 +908,7 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
     # Match the exact row emitted by the local Supabase CLI, not arbitrary prose or
     # a similarly named credential assignment elsewhere in a log.
     secret_row = re.fullmatch(
-        r"\\s*[│|]\\s*Secret\\s*[│|]\\s*" + re.escape(secret_value) + r"\\s*[│|]\\s*",
+        r"\s*[│|]\s*Secret\s*[│|]\s*" + re.escape(secret_value) + r"\s*[│|]\s*",
         matched_line,
     )
     if secret_row is None:
@@ -921,17 +921,17 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
     has_key_header = any("Authentication Keys" in item for item in header_window)
     has_local_project_url = any(
         re.fullmatch(
-            r"\\s*[│|]\\s*Project URL\\s*[│|]\\s*http://127\\.0\\.0\\.1:54321\\s*[│|]\\s*",
+            r"\s*[│|]\s*Project URL\s*[│|]\s*http://127\.0\.0\.1:54321\s*[│|]\s*",
             item,
         )
         for item in window
     )
     has_database_heading = any(
-        re.search(r"\\bDatabase\\b", item, re.I) for item in window
+        re.search(r"\bDatabase\b", item, re.I) for item in window
     )
     has_local_database_url = any(
         re.fullmatch(
-            r"\\s*[│|]\\s*URL\\s*[│|]\\s*(?:postgresql://[^@\\s]+@127\\.0\\.0\\.1:54322/postgres|\\*{3}127\\.0\\.0\\.1:54322/postgres)\\s*[│|]\\s*",
+            r"\s*[│|]\s*URL\s*[│|]\s*(?:postgresql://[^@\s]+@127\.0\.0\.1:54322/postgres|\*{3}127\.0\.0\.1:54322/postgres)\s*[│|]\s*",
             item,
         )
         for item in window
@@ -945,10 +945,10 @@ def _local_supabase_key_evidence(rule_id: str, line_text: str, file_lines: list[
         for item in window
     )
     has_hosted_project_url = bool(
-        re.search(r"https?://[A-Za-z0-9-]+\\.supabase\\.co\\b", "\\n".join(normalized_lines), re.I)
+        re.search(r"https?://[A-Za-z0-9-]+\.supabase\.co\b", "\n".join(normalized_lines), re.I)
     )
     has_other_secret_rows = any(
-        re.match(r"\\s*[│|]\\s*(?:Service Role|JWT Secret|DB Password)\\s*[│|]\\s*\\S", item, re.I)
+        re.match(r"\s*[│|]\s*(?:Service Role|JWT Secret|DB Password)\s*[│|]\s*\S", item, re.I)
         for item in window
     )
 

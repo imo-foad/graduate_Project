@@ -98,7 +98,7 @@ servers:
           description: Created reply with parent id, derived post id, validated actor projection and timestamps
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/SocialCommentReplyV2' }
+              schema: { $ref: '#/components/schemas/SocialReplyMutationV2' }
         4XX: { $ref: '#/components/responses/BusinessError' }
   /rest/v1/rpc/bookmark_social_post_v2:
     post:
@@ -450,6 +450,22 @@ components:
         id: { type: string, format: uuid }
         post_id: { type: string, format: uuid }
         parent_comment_id: { type: string, format: uuid, description: The top-level parent comment }
+        actor_id: { type: string, format: uuid }
+        actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
+        actor_name: { type: string }
+        actor_avatar_url: { type: string, nullable: true }
+        actor_verified: { type: boolean }
+        content: { type: string, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SocialReplyMutationV2:
+      type: object
+      required: [comment_id, parent_comment_id, post_id, actor_id, actor_type, actor_name,
+        actor_avatar_url, actor_verified, content, created_at, updated_at]
+      properties:
+        comment_id: { type: string, format: uuid }
+        parent_comment_id: { type: string, format: uuid }
+        post_id: { type: string, format: uuid }
         actor_id: { type: string, format: uuid }
         actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
         actor_name: { type: string }

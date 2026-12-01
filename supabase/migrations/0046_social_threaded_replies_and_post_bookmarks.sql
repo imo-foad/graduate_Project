@@ -56,6 +56,11 @@ begin
      or private.social_post_is_readable(v_parent.post_id) is not true then
     raise exception 'SOCIAL_COMMENT_NOT_FOUND' using errcode = 'PT404';
   end if;
+  if tg_op = 'UPDATE' and new.parent_comment_id is not null and exists (
+    select 1 from public.social_post_comments child where child.parent_comment_id = new.id
+  ) then
+    raise exception 'INVALID_INPUT' using errcode = 'PT422';
+  end if;
   return new;
 end
 $enforce_social_comment_parent$;
@@ -344,6 +349,9 @@ declare
   v_deleted uuid;
 begin
   perform public._require_active_social_user(v_uid);
+  if p_post_id is null then
+    raise exception 'INVALID_INPUT' using errcode = 'PT422';
+  end if;
   delete from public.social_post_bookmarks b
    where b.user_id = v_uid and b.post_id = p_post_id
   returning b.post_id into v_deleted;
@@ -488,7 +496,12 @@ begin
          sp.content, sp.created_at, sp.updated_at, sp.edited_at,
          (select count(*) from public.social_post_likes l where l.post_id = sp.id),
          (select count(*) from public.social_post_comments c
-           where c.post_id = sp.id and c.moderation_status = 'VISIBLE'),
+           where c.post_id = sp.id and c.moderation_status = 'VISIBLE'
+             and (c.parent_comment_id is null or exists (
+               select 1 from public.social_post_comments parent
+                where parent.id = c.parent_comment_id and parent.post_id = c.post_id
+                  and parent.parent_comment_id is null and parent.moderation_status = 'VISIBLE'
+             ))),
          (select count(*) from public.social_posts s
            where s.shared_post_id = sp.id and s.moderation_status = 'VISIBLE'
              and private.social_post_is_readable(s.id)),

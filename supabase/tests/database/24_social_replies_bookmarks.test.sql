@@ -138,6 +138,9 @@ select is((select post_id from public.social_post_comments where id = tests.id('
 select is((public.reply_to_social_comment_v2(
   tests.id('root'), tests.human_actor('student'), '  Trim this reply  '))->>'content',
   'Trim this reply', 'reply content is trimmed');
+select is((public.reply_to_social_comment_v2(
+  tests.id('root'), tests.human_actor('student'), 'x'))->>'content',
+  'x', 'a one-character reply is the minimum accepted content');
 select throws_ok($q$select public.reply_to_social_comment_v2(
   tests.id('reply1'), tests.human_actor('student'), 'Nested reply')$q$,
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'a reply cannot target another reply');
@@ -155,9 +158,9 @@ select is((select count(*)::int from public.get_social_post_comments_v3(tests.id
 select is((select count(*)::int from public.get_social_post_comments_v2(tests.id('post'), null, null, 50)), 1,
   'the existing v2 read remains top-level-only for older clients');
 select is((select replies_count from public.get_social_post_comments_v3(tests.id('post'), null, null, 50)
-           where id = tests.id('root')), 3::bigint,
+           where id = tests.id('root')), 4::bigint,
   'root comments report the visible reply count');
-select is((select count(*)::int from public.get_social_comment_replies_v2(tests.id('root'), null, null, 50)), 3,
+select is((select count(*)::int from public.get_social_comment_replies_v2(tests.id('root'), null, null, 50)), 4,
   'replies endpoint returns direct replies only');
 select is((select actor_type from public.get_social_comment_replies_v2(tests.id('root'), null, null, 50)
            where id = tests.id('reply1')), 'HUMAN',
@@ -189,8 +192,8 @@ select throws_ok($q$insert into public.social_post_comments
 
 -- The composite FK has deterministic cascading deletion for a parent and its replies.
 select is((select count(*)::int from public.social_post_comments
-           where parent_comment_id = tests.id('root')), 3,
-  'root has three persisted direct replies');
+           where parent_comment_id = tests.id('root')), 4,
+  'root has four persisted direct replies');
 select tests.login('other');
 select throws_ok($q$select public.update_social_comment_v2(tests.id('reply1'), 'hijack')$q$,
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'another account cannot edit a reply');

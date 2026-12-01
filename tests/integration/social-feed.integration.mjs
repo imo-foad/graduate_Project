@@ -4,7 +4,9 @@
 // social-media-upload Edge Function. Synthetic accounts only; every fixture is created here and removed
 // at the end. Non-local targets are refused before the first Auth/Storage/psql call.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile);
 import { createHash, randomUUID } from "node:crypto";
 import { assertLocalDbUrl } from "../../scripts/assert-local-db.mjs";
 
@@ -31,6 +33,11 @@ function sql(statement) {
   return execFileSync("psql", ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", DB_URL, "-c", statement], {
     encoding: "utf8",
   }).trim();
+}
+async function sqlAsync(statement) {
+  await execFileAsync("psql", ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", DB_URL, "-c", statement], {
+    encoding: "utf8",
+  });
 }
 
 const headers = (token, extra = {}) => ({
@@ -511,6 +518,24 @@ async function main() {
     { replyStatus: raceReply.status, deleteStatus: raceDelete.status });
   pass("concurrent parent deletion leaves no orphaned replies",
     sql(`select count(*) from public.social_post_comments where parent_comment_id = '${raceParentId}'`) === "0");
+
+  const hideRaceParent = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic concurrent hide parent",
+  });
+  const hideRaceId = hideRaceParent.json.comment_id;
+  const [hideRaceReply, hideRaceUpdate] = await Promise.all([
+    rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: hideRaceId, p_actor_id: studentActor.actor_id, p_content: "Reply concurrent with hide",
+    }),
+    sqlAsync(`update public.social_post_comments set moderation_status = 'HIDDEN' where id = '${hideRaceId}'`),
+  ]);
+  pass("reply creation racing parent moderation returns a safe outcome",
+    [200, 404].includes(hideRaceReply.status), { replyStatus: hideRaceReply.status, moderationUpdate: Boolean(hideRaceUpdate) });
+  pass("a concurrently hidden parent never exposes its reply thread",
+    (await rpc(student.token, "get_social_comment_replies_v2", {
+      p_parent_comment_id: hideRaceId,
+    })).status === 404);
+  sql(`update public.social_post_comments set moderation_status = 'VISIBLE' where id = '${hideRaceId}'`);
 
   // Human accounts bookmark both human and organization posts; no organization actor is accepted.
   const bookmark = await rpc(student.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id });

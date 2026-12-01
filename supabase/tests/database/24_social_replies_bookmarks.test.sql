@@ -51,6 +51,25 @@ as $f$
   join public.companies c on c.id = a.company_id
   where a.actor_type = 'ORGANIZATION' and c.name = p_name
 $f$;
+create function tests.comment_parent_id(p_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $f$ select c.parent_comment_id from public.social_post_comments c where c.id = p_id $f$;
+create function tests.comment_post_id(p_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $f$ select c.post_id from public.social_post_comments c where c.id = p_id $f$;
+create function tests.comment_created_at(p_id uuid) returns timestamptz
+language sql stable security definer set search_path = ''
+as $f$ select c.created_at from public.social_post_comments c where c.id = p_id $f$;
+create function tests.comment_reply_count(p_parent_id uuid) returns integer
+language sql stable security definer set search_path = ''
+as $f$ select count(*)::integer from public.social_post_comments c where c.parent_comment_id = p_parent_id $f$;
+create function tests.bookmark_count(p_user_id uuid, p_post_id uuid) returns integer
+language sql stable security definer set search_path = ''
+as $f$ select count(*)::integer from public.social_post_bookmarks b
+       where (p_user_id is null or b.user_id = p_user_id) and b.post_id = p_post_id $f$;
+create function tests.bookmark_owner(p_post_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $f$ select b.user_id from public.social_post_bookmarks b where b.post_id = p_post_id limit 1 $f$;
 
 -- Synthetic users and company memberships only.
 do $$
@@ -131,9 +150,9 @@ select tests.put('reply1', (public.reply_to_social_comment_v2(
   tests.id('root'), tests.human_actor('student'), 'First reply'))->>'comment_id');
 select tests.put('reply2', (public.reply_to_social_comment_v2(
   tests.id('root'), tests.human_actor('student'), 'Second reply'))->>'comment_id');
-select is((select parent_comment_id from public.social_post_comments where id = tests.id('reply1')),
+select is(tests.comment_parent_id(tests.id('reply1')),
   tests.id('root'), 'reply is linked to the selected top-level parent');
-select is((select post_id from public.social_post_comments where id = tests.id('reply1')),
+select is(tests.comment_post_id(tests.id('reply1')),
   tests.id('post'), 'reply derives and stores the parent post id');
 select is((public.reply_to_social_comment_v2(
   tests.id('root'), tests.human_actor('student'), '  Trim this reply  '))->>'content',
@@ -166,7 +185,7 @@ select is((select actor_type from public.get_social_comment_replies_v2(tests.id(
            where id = tests.id('reply1')), 'HUMAN',
   'reply read preserves actor attribution');
 select is((select count(*)::int from public.get_social_comment_replies_v2(
-  tests.id('root'), (select created_at from public.social_post_comments where id = tests.id('reply1')),
+  tests.id('root'), tests.comment_created_at(tests.id('reply1')),
   tests.id('reply1'), 1)), 2,
   'reply pagination uses the supplied chronological cursor');
 select is((select count(*)::int from public.get_social_post_comments_v3(tests.id('post'), null, null, 1)), 1,
@@ -191,8 +210,7 @@ select throws_ok($q$insert into public.social_post_comments
   'PT422', 'INVALID_INPUT', 'a comment cannot be its own parent');
 
 -- The composite FK has deterministic cascading deletion for a parent and its replies.
-select is((select count(*)::int from public.social_post_comments
-           where parent_comment_id = tests.id('root')), 4,
+select is(tests.comment_reply_count(tests.id('root')), 4,
   'root has four persisted direct replies');
 select tests.login('other');
 select throws_ok($q$select public.update_social_comment_v2(tests.id('reply1'), 'hijack')$q$,
@@ -209,8 +227,9 @@ reset role;
 select is((select count(*)::int from public.social_post_comments
            where parent_comment_id = tests.id('root')), 0,
   'deleting a parent cascades all replies without orphans');
-select is((select count(*)::int from public.social_post_comments where id = tests.id('root')), 0,
-  'deleting a parent removes the root comment');
+select ok(not exists (
+  select 1 from public.social_post_comments c where c.id = tests.id('root')
+), 'deleting a parent removes the root comment');
 
 -- Organization OWNER can reply; VIEWER and suspended organization cannot.
 select tests.login('graduate');
@@ -281,8 +300,7 @@ select is((public.bookmark_social_post_v2(tests.id('post')))->>'saved', 'true',
   'student can bookmark a visible human post');
 select is((public.bookmark_social_post_v2(tests.id('post')))->>'saved', 'true',
   'repeated bookmark request is idempotent');
-select is((select count(*)::int from public.social_post_bookmarks
-           where user_id = tests.id('student') and post_id = tests.id('post')), 1,
+select is(tests.bookmark_count(tests.id('student'), tests.id('post')), 1,
   'repeated bookmark calls create exactly one row');
 select is((select saved_by_me from public.get_social_feed_v3() where id = tests.id('post')), true,
   'feed v3 marks a saved post for its owner');
@@ -298,8 +316,7 @@ select is((select count(*)::int from public.get_my_social_bookmarked_posts_v2(nu
   'another user cannot read the first user bookmark');
 select is((public.bookmark_social_post_v2(tests.id('post')))->>'saved', 'true',
   'a second user can bookmark the same post independently');
-select is((select count(*)::int from public.social_post_bookmarks
-           where post_id = tests.id('post')), 2,
+select is(tests.bookmark_count(null, tests.id('post')), 2,
   'two users produce two independent bookmark rows');
 
 select tests.login('student');
@@ -307,8 +324,7 @@ select is((public.unbookmark_social_post_v2(tests.id('post')))->>'saved', 'false
   'a user can remove their own bookmark');
 select is((public.unbookmark_social_post_v2(tests.id('post')))->>'removed', 'false',
   'repeated unbookmark is safe and idempotent');
-select is((select count(*)::int from public.social_post_bookmarks
-           where user_id = tests.id('graduate') and post_id = tests.id('post')), 1,
+select is(tests.bookmark_count(tests.id('graduate'), tests.id('post')), 1,
   'unbookmark never deletes another user row');
 
 -- A bookmarked hidden post is suppressed and can be removed even while hidden.
@@ -340,7 +356,7 @@ select tests.put('company_post', (public.create_social_post_v2(
 select tests.login('student');
 select is((public.bookmark_social_post_v2(tests.id('company_post')))->>'saved', 'true',
   'a human can bookmark a visible organization post');
-select is((select user_id from public.social_post_bookmarks where post_id = tests.id('company_post')),
+select is(tests.bookmark_owner(tests.id('company_post')),
   tests.id('student'), 'bookmark ownership is the human JWT profile, not a company actor');
 reset role;
 update public.companies set verification_status = 'SUSPENDED' where name = 'Thread Verified Co';
@@ -390,7 +406,7 @@ select is((public.bookmark_social_post_v2(tests.id('delete_post')))->>'saved', '
 select tests.login('graduate');
 select is(public.delete_social_post(tests.id('delete_post')), true, 'post owner deletes the post');
 reset role;
-select is((select count(*)::int from public.social_post_bookmarks where post_id = tests.id('delete_post')), 0,
+select is(tests.bookmark_count(null, tests.id('delete_post')), 0,
   'deleting a post cascades its bookmark rows');
 
 -- Legacy and v2 contracts remain callable and their return shape is not replaced.

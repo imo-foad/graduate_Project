@@ -1785,7 +1785,7 @@ paths:
         4XX: { $ref: '#/components/responses/BusinessError' }
   /rest/v1/rpc/get_social_post_comments_v2:
     post:
-      summary: Comments for a visible post with actor attribution
+      summary: Top-level comments for older clients; new threaded clients use v3 and the dedicated replies operation
       requestBody:
         required: true
         content:

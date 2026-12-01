@@ -258,6 +258,8 @@ select throws_ok($q$select public.reply_to_social_comment_v2(
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'hidden parents reject new replies');
 select throws_ok($q$select * from public.get_social_comment_replies_v2(tests.id('company_root'), null, null, 20)$q$,
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'hidden parents do not expose replies');
+select is((select count(*)::int from public.get_social_post_comments_v2(tests.id('post'), null, null, 20)), 0,
+  'legacy v2 comment reads do not expose replies when their root is hidden');
 reset role;
 update public.social_post_comments set moderation_status = 'VISIBLE' where id = (select tests.id('company_root'));
 update public.social_post_comments set moderation_status = 'REMOVED' where id = (select tests.id('company_root'));
@@ -317,6 +319,8 @@ select is((select count(*)::int from public.get_my_social_bookmarked_posts_v2(nu
   'hidden posts are excluded from saved-post retrieval');
 select throws_ok($q$select public.bookmark_social_post_v2(tests.id('post'))$q$,
   'PT404', 'SOCIAL_POST_NOT_FOUND', 'hidden posts cannot be newly bookmarked');
+select throws_ok($q$select public.unbookmark_social_post_v2(null)$q$,
+  'PT422', 'INVALID_INPUT', 'unbookmark rejects a missing post id');
 select is((public.unbookmark_social_post_v2(tests.id('post')))->>'saved', 'false',
   'a bookmark can be removed while the post is hidden');
 reset role;

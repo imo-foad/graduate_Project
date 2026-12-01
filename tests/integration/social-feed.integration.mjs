@@ -4,7 +4,9 @@
 // social-media-upload Edge Function. Synthetic accounts only; every fixture is created here and removed
 // at the end. Non-local targets are refused before the first Auth/Storage/psql call.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile);
 import { createHash, randomUUID } from "node:crypto";
 import { assertLocalDbUrl } from "../../scripts/assert-local-db.mjs";
 
@@ -31,6 +33,11 @@ function sql(statement) {
   return execFileSync("psql", ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", DB_URL, "-c", statement], {
     encoding: "utf8",
   }).trim();
+}
+async function sqlAsync(statement) {
+  await execFileAsync("psql", ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", DB_URL, "-c", statement], {
+    encoding: "utf8",
+  });
 }
 
 const headers = (token, extra = {}) => ({
@@ -377,6 +384,259 @@ async function main() {
   pass("suspended company content is hidden from the feed", findPost(await feed(student.token), companyPost.json.post_id) === null);
   sql(`update public.companies set verification_status = 'VERIFIED' where id = '${companyId}'`);
   pass("verified company content is restored", findPost(await feed(student.token), companyPost.json.post_id) !== null);
+
+  // --- Scenario F2: threaded replies and human-owned post bookmarks -------------------------------
+  const rootComment = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic threaded root",
+  });
+  pass("top-level comment is created for threaded replies",
+    rootComment.status === 200 && Boolean(rootComment.json.comment_id), rootComment.text);
+  const rootCommentId = rootComment.json.comment_id;
+
+  const firstReply = await rpc(student.token, "reply_to_social_comment_v2", {
+    p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "First synthetic reply",
+  });
+  const secondReply = await rpc(outsider.token, "reply_to_social_comment_v2", {
+    p_comment_id: rootCommentId, p_actor_id: (await personalActor(outsider)).actor_id, p_content: "Second synthetic reply",
+  });
+  pass("a human can reply to a visible top-level comment",
+    firstReply.status === 200 && firstReply.json?.parent_comment_id === rootCommentId &&
+      firstReply.json?.post_id === gradPost.json.post_id, firstReply.text);
+  pass("another human can reply to the same root comment",
+    secondReply.status === 200 && secondReply.json?.parent_comment_id === rootCommentId, secondReply.text);
+  pass("reply-to-reply is rejected",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: firstReply.json.comment_id, p_actor_id: studentActor.actor_id, p_content: "No third level",
+    })).status === 404);
+  pass("missing parent comment is not disclosed",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: randomUUID(), p_actor_id: studentActor.actor_id, p_content: "Missing parent",
+    })).status === 404);
+  pass("empty reply content is rejected",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "   ",
+    })).status === 422);
+  pass("reply content above 2000 characters is rejected",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "x".repeat(2001),
+    })).status === 422);
+
+  const rootPage = await rpc(student.token, "get_social_post_comments_v3", {
+    p_post_id: gradPost.json.post_id, p_limit: 50,
+  });
+  const rootProjection = rootPage.json?.find((row) => row.id === rootCommentId);
+  pass("comments v3 returns top-level comments only and counts replies",
+    rootPage.status === 200 && rootPage.json.length === 1 && rootProjection?.replies_count === 2, rootPage.text);
+  const repliesPage1 = await rpc(student.token, "get_social_comment_replies_v2", {
+    p_parent_comment_id: rootCommentId, p_limit: 1,
+  });
+  pass("replies endpoint returns the first chronological page",
+    repliesPage1.status === 200 && repliesPage1.json.length === 1 &&
+      repliesPage1.json[0].parent_comment_id === rootCommentId, repliesPage1.text);
+  const repliesPage2 = await rpc(student.token, "get_social_comment_replies_v2", {
+    p_parent_comment_id: rootCommentId,
+    p_before_created_at: repliesPage1.json[0].created_at,
+    p_before_id: repliesPage1.json[0].id,
+    p_limit: 1,
+  });
+  pass("reply keyset pagination returns the next reply without duplicates",
+    repliesPage2.status === 200 && repliesPage2.json.length === 1 &&
+      repliesPage2.json[0].id !== repliesPage1.json[0].id, repliesPage2.text);
+
+  const companyReply = await rpc(owner.token, "reply_to_social_comment_v2", {
+    p_comment_id: rootCommentId, p_actor_id: companyActor.actor_id, p_content: "Synthetic company reply",
+  });
+  pass("verified company OWNER can reply using its organization actor",
+    companyReply.status === 200 && companyReply.json?.actor_type === "ORGANIZATION", companyReply.text);
+  pass("company VIEWER cannot publish a reply",
+    (await rpc(viewer.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: companyActor.actor_id, p_content: "Viewer reply",
+    })).status === 403);
+  sql(`update public.companies set verification_status = 'PENDING_REVIEW' where id = '${companyId}'`);
+  pass("unverified company cannot publish a reply",
+    (await rpc(owner.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: companyActor.actor_id, p_content: "Pending company reply",
+    })).status === 403);
+  sql(`update public.companies set verification_status = 'VERIFIED' where id = '${companyId}'`);
+  sql(`update public.profiles set account_status = 'SUSPENDED' where id = '${student.id}'`);
+  pass("inactive human account cannot reply",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "Inactive user reply",
+    })).status === 403);
+  sql(`update public.profiles set account_status = 'ACTIVE' where id = '${student.id}'`);
+
+  pass("another user cannot edit a reply",
+    (await rpc(outsider.token, "update_social_comment_v2", {
+      p_comment_id: firstReply.json.comment_id, p_content: "Unauthorized edit",
+    })).status === 404);
+  pass("another user cannot delete a reply",
+    (await rpc(outsider.token, "delete_social_comment", {
+      p_comment_id: firstReply.json.comment_id,
+    })).status === 404);
+  pass("reply owner can edit their own reply",
+    (await rpc(student.token, "update_social_comment_v2", {
+      p_comment_id: firstReply.json.comment_id, p_content: "Edited synthetic reply",
+    })).status === 200);
+
+  sql(`update public.social_post_comments set moderation_status = 'HIDDEN' where id = '${rootCommentId}'`);
+  pass("hidden parent blocks reply reads",
+    (await rpc(student.token, "get_social_comment_replies_v2", {
+      p_parent_comment_id: rootCommentId,
+    })).status === 404);
+  pass("hidden parent blocks new replies",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "Reply while hidden",
+    })).status === 404);
+  pass("legacy v2 comment reads do not expose replies while their parent is hidden",
+    (await rpc(student.token, "get_social_post_comments_v2", {
+      p_post_id: gradPost.json.post_id,
+    })).json.length === 0);
+  sql(`update public.social_post_comments set moderation_status = 'VISIBLE' where id = '${rootCommentId}'`);
+  const removedParent = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic removed parent",
+  });
+  sql(`update public.social_post_comments set moderation_status = 'REMOVED' where id = '${removedParent.json.comment_id}'`);
+  pass("removed parent blocks reply reads",
+    (await rpc(student.token, "get_social_comment_replies_v2", {
+      p_parent_comment_id: removedParent.json.comment_id,
+    })).status === 404);
+
+  // Root deletion races the reply insert. Either the reply commits first and cascades, or it
+  // observes the deleted parent; neither outcome may leave an orphaned row.
+  const raceParent = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic race parent",
+  });
+  const raceParentId = raceParent.json.comment_id;
+  const [raceReply, raceDelete] = await Promise.all([
+    rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: raceParentId, p_actor_id: studentActor.actor_id, p_content: "Concurrent reply",
+    }),
+    rpc(graduate.token, "delete_social_comment", { p_comment_id: raceParentId }),
+  ]);
+  pass("concurrent parent deletion and reply insertion return safe outcomes",
+    [200, 404].includes(raceReply.status) && raceDelete.status === 200,
+    { replyStatus: raceReply.status, deleteStatus: raceDelete.status });
+  pass("concurrent parent deletion leaves no orphaned replies",
+    sql(`select count(*) from public.social_post_comments where parent_comment_id = '${raceParentId}'`) === "0");
+
+  const hideRaceParent = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic concurrent hide parent",
+  });
+  const hideRaceId = hideRaceParent.json.comment_id;
+  const [hideRaceReply, hideRaceUpdate] = await Promise.all([
+    rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: hideRaceId, p_actor_id: studentActor.actor_id, p_content: "Reply concurrent with hide",
+    }),
+    sqlAsync(`update public.social_post_comments set moderation_status = 'HIDDEN' where id = '${hideRaceId}'`),
+  ]);
+  pass("reply creation racing parent moderation returns a safe outcome",
+    [200, 404].includes(hideRaceReply.status), { replyStatus: hideRaceReply.status, moderationUpdate: Boolean(hideRaceUpdate) });
+  pass("a concurrently hidden parent never exposes its reply thread",
+    (await rpc(student.token, "get_social_comment_replies_v2", {
+      p_parent_comment_id: hideRaceId,
+    })).status === 404);
+  sql(`update public.social_post_comments set moderation_status = 'VISIBLE' where id = '${hideRaceId}'`);
+
+  // Human accounts bookmark both human and organization posts; no organization actor is accepted.
+  const bookmark = await rpc(student.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  const duplicateBookmark = await rpc(student.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  pass("a human can bookmark a visible personal post", bookmark.status === 200 && bookmark.json?.saved === true, bookmark.text);
+  pass("repeated bookmark calls are idempotent",
+    duplicateBookmark.status === 200 && duplicateBookmark.json?.saved === true, duplicateBookmark.text);
+  pass("repeated bookmark calls persist exactly one row",
+    sql(`select count(*) from public.social_post_bookmarks where user_id = '${student.id}' and post_id = '${gradPost.json.post_id}'`) === "1");
+  const feedV3Saved = await rpc(student.token, "get_social_feed_v3", { p_limit: 50 });
+  const feedV3Other = await rpc(graduate.token, "get_social_feed_v3", { p_limit: 50 });
+  pass("feed v3 reports saved_by_me=true for the owner",
+    feedV3Saved.status === 200 && findPost(feedV3Saved.json, gradPost.json.post_id)?.saved_by_me === true);
+  pass("feed v3 reports saved_by_me=false for another user",
+    feedV3Other.status === 200 && findPost(feedV3Other.json, gradPost.json.post_id)?.saved_by_me === false);
+  const savedList = await rpc(student.token, "get_my_social_bookmarked_posts_v2", { p_limit: 50 });
+  pass("saved-post list returns the caller bookmark and bookmark timestamp",
+    savedList.status === 200 && savedList.json.some((row) =>
+      row.id === gradPost.json.post_id && Boolean(row.bookmark_created_at)), savedList.text);
+  const otherSavedList = await rpc(graduate.token, "get_my_social_bookmarked_posts_v2", { p_limit: 50 });
+  pass("a user cannot read another user's bookmark list",
+    otherSavedList.status === 200 && !otherSavedList.json.some((row) => row.id === gradPost.json.post_id));
+
+  const independentBookmark = await rpc(graduate.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  pass("another human can independently bookmark the same post",
+    independentBookmark.status === 200 &&
+      sql(`select count(*) from public.social_post_bookmarks where post_id = '${gradPost.json.post_id}'`) === "2");
+  const wrongOwnerUnbookmark = await rpc(outsider.token, "unbookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  pass("unbookmark cannot delete another user's bookmark",
+    wrongOwnerUnbookmark.status === 200 && wrongOwnerUnbookmark.json?.removed === false &&
+      sql(`select count(*) from public.social_post_bookmarks where user_id = '${student.id}' and post_id = '${gradPost.json.post_id}'`) === "1");
+  const unbookmark = await rpc(student.token, "unbookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  const repeatUnbookmark = await rpc(student.token, "unbookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  pass("unbookmark removes only the caller's row and is idempotent",
+    unbookmark.status === 200 && unbookmark.json?.saved === false &&
+      repeatUnbookmark.status === 200 && repeatUnbookmark.json?.removed === false);
+
+  // Bookmark visibility follows moderation and organization verification without deleting the
+  // saved reference; a restored post becomes visible again while its bookmark remains.
+  await rpc(student.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id });
+  sql(`update public.social_posts set moderation_status = 'HIDDEN' where id = '${gradPost.json.post_id}'`);
+  const hiddenSaved = await rpc(student.token, "get_my_social_bookmarked_posts_v2", { p_limit: 50 });
+  pass("hidden posts are omitted from saved-post retrieval",
+    hiddenSaved.status === 200 && !hiddenSaved.json.some((row) => row.id === gradPost.json.post_id));
+  pass("hidden posts cannot be newly bookmarked",
+    (await rpc(student.token, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id })).status === 404);
+  pass("a hidden post can still be unbookmarked",
+    (await rpc(student.token, "unbookmark_social_post_v2", { p_post_id: gradPost.json.post_id })).status === 200);
+  sql(`update public.social_posts set moderation_status = 'VISIBLE' where id = '${gradPost.json.post_id}'`);
+
+  const companyBookmark = await rpc(student.token, "bookmark_social_post_v2", { p_post_id: companyPost.json.post_id });
+  pass("a human can bookmark a verified company post",
+    companyBookmark.status === 200 && companyBookmark.json?.saved === true);
+  sql(`update public.companies set verification_status = 'SUSPENDED' where id = '${companyId}'`);
+  const suspendedSaved = await rpc(student.token, "get_my_social_bookmarked_posts_v2", { p_limit: 50 });
+  pass("suspended organization posts are absent from the saved list",
+    suspendedSaved.status === 200 && !suspendedSaved.json.some((row) => row.id === companyPost.json.post_id));
+  sql(`update public.companies set verification_status = 'VERIFIED' where id = '${companyId}'`);
+
+  pass("unauthenticated bookmark requests are rejected",
+    (await rpc(null, "bookmark_social_post_v2", { p_post_id: gradPost.json.post_id })).status === 401);
+  pass("missing posts cannot be bookmarked",
+    (await rpc(student.token, "bookmark_social_post_v2", { p_post_id: randomUUID() })).status === 404);
+  pass("raw bookmark table reads are denied",
+    (await request("/rest/v1/social_post_bookmarks?select=user_id,post_id", {
+      headers: headers(student.token),
+    })).status >= 400);
+  pass("raw bookmark table writes are denied",
+    (await request("/rest/v1/social_post_bookmarks", {
+      method: "POST",
+      headers: headers(student.token, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ user_id: student.id, post_id: gradPost.json.post_id }),
+    })).status >= 400);
+
+  // Real concurrent HTTP requests prove the unique key and idempotent RPC behavior under contention.
+  const concurrentBookmarks = await Promise.all(Array.from({ length: 8 }, () =>
+    rpc(student.token, "bookmark_social_post_v2", { p_post_id: created.json.post_id })));
+  pass("simultaneous bookmark requests all complete successfully",
+    concurrentBookmarks.every((response) => response.status === 200),
+    concurrentBookmarks.map((response) => response.status));
+  pass("simultaneous bookmark requests persist one row",
+    sql(`select count(*) from public.social_post_bookmarks where user_id = '${student.id}' and post_id = '${created.json.post_id}'`) === "1");
+  const concurrentUnbookmarks = await Promise.all(Array.from({ length: 8 }, () =>
+    rpc(student.token, "unbookmark_social_post_v2", { p_post_id: created.json.post_id })));
+  pass("simultaneous unbookmark requests all complete safely",
+    concurrentUnbookmarks.every((response) => response.status === 200),
+    concurrentUnbookmarks.map((response) => response.status));
+  pass("simultaneous unbookmark requests leave no row",
+    sql(`select count(*) from public.social_post_bookmarks where user_id = '${student.id}' and post_id = '${created.json.post_id}'`) === "0");
+
+  const deletionBookmark = await rpc(outsider.token, "bookmark_social_post_v2", { p_post_id: created.json.post_id });
+  pass("another user bookmarks a post before its author deletes it", deletionBookmark.status === 200);
+  pass("post author can delete the post",
+    (await rpc(student.token, "delete_social_post", { p_post_id: created.json.post_id })).status === 200);
+  pass("permanent post deletion cascades its bookmark rows",
+    sql(`select count(*) from public.social_post_bookmarks where post_id = '${created.json.post_id}'`) === "0");
+
+  pass("existing v2 feed remains unchanged and callable",
+    (await rpc(student.token, "get_social_feed_v2", { p_limit: 50 })).status === 200);
+  pass("existing v2 comments RPC remains callable",
+    (await rpc(student.token, "get_social_post_comments_v2", { p_post_id: gradPost.json.post_id })).status === 200);
 
   // --- Scenario G: impersonation, direct writes and Storage isolation ----------------------------
   pass("faculty cannot publish as a company without membership",

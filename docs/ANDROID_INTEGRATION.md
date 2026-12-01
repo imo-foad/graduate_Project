@@ -474,6 +474,35 @@ Map them to user-facing text instead of showing the raw code. A `404` on content
 
 Load the feed, then `get_my_social_actors` for the composer's "Post as" control. Upload each selected image through `/functions/v1/social-media-upload`, keep its `media_id` for preview/reorder/alt-text editing, then call `create_social_post_v2` with the ordered ids and re-read the feed. Editing sends the complete ordered media array; deleting removes the post. Comments and likes use the selected `actor_id`, shares use `share_social_post`, and undo uses the returned `share_post_id`. All validation, MIME and permission failures arrive as the stable codes above.
 
+### 11.10 Threaded replies and Social Post Bookmarks
+
+The original v1/v2 endpoints remain available and keep their original top-level comment response shape. Older clients continue to read top-level comments only. New clients use the additive operations below for threaded replies.
+
+**One-level replies**
+- Load top-level comments with `POST /rest/v1/rpc/get_social_post_comments_v3` and `{p_post_id, p_before_created_at?, p_before_id?, p_limit?}`. Each row includes `parent_comment_id: null` and `replies_count`.
+- Load one thread with `POST /rest/v1/rpc/get_social_comment_replies_v2` and `{p_parent_comment_id, p_before_created_at?, p_before_id?, p_limit?}`.
+- Create a reply with `POST /rest/v1/rpc/reply_to_social_comment_v2` and `{p_comment_id, p_actor_id, p_content}`. The backend derives the post from the selected parent; do not send or infer a post id for this operation.
+- Threads are deliberately one level deep. A reply is a child of a top-level comment; replying to a reply is rejected. Parent deletion cascades to its replies.
+- Both read endpoints use chronological keyset pagination (created_at ASC, id ASC), default 20 and maximum 50. Send both cursor fields together or neither.
+- Replies use the existing social actor authorization and comment-creation rate limit. A company reply requires an active OWNER/RECRUITER actor on a VERIFIED company; VIEWER is read-only.
+- A hidden, removed, missing or otherwise unreadable parent is returned as not found. Do not optimistically insert a reply into the thread; refresh from the successful RPC response.
+- Render `replies_count` from the root comment response. A count may decrease after moderation or parent deletion.
+
+**Human-owned bookmarks**
+- Bookmark a visible post with `POST /rest/v1/rpc/bookmark_social_post_v2` and `{p_post_id}`. Repeating it is safe and does not create duplicates.
+- Remove the caller's bookmark with `POST /rest/v1/rpc/unbookmark_social_post_v2` and `{p_post_id}`. Repeating it is safe, including after the post becomes hidden.
+- Load saved posts with `POST /rest/v1/rpc/get_my_social_bookmarked_posts_v2` and `{p_before_created_at?, p_before_id?, p_limit?}`. The response uses the Social Feed actor/media/share projection and adds `bookmark_created_at`.
+- Use `POST /rest/v1/rpc/get_social_feed_v3` instead of v2 when the feed needs the additive `saved_by_me` boolean. Feed v2 is unchanged for existing clients.
+- A bookmark belongs to the authenticated human account, not to the selected HUMAN/ORGANIZATION publishing actor. Do not send a user id or actor id to bookmark operations.
+- Bookmark lists are private to their owner. Hidden/removed posts and suspended/unverified organization posts are omitted from saved-post retrieval; a post that becomes visible again may reappear if the bookmark still exists. Permanent post deletion cascades its bookmark row.
+- Raw bookmark-table access is denied. Use only the listed RPCs and the current JWT.
+
+**Client state guidance**
+- Show bookmark state from `saved_by_me` or the successful bookmark/unbookmark response. Reconcile from the server after errors or refresh.
+- For replies, render a separate thread beneath its root comment and never allow a reply action on a reply.
+- Keep Loading, Empty, Error, unauthorized and unavailable/hidden-content states distinct. A missing parent/post uses the documented not-found response; do not fabricate cached content.
+- Private post images in saved results are still subject to the existing media authorization and Storage checks. A bookmark is not a permanent media-access grant.
+
 ## 12. General client rules
 
 - Never send another user's profile ID as an identity input; normal authenticated RPCs derive the caller from the JWT.

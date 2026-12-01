@@ -270,6 +270,93 @@ components:
         content: { type: string, maxLength: 2000 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    SocialCommentV3:
+      type: object
+      required: [id, post_id, parent_comment_id, actor_id, actor_type, actor_name, actor_avatar_url,
+        actor_verified, content, created_at, updated_at, replies_count]
+      properties:
+        id: { type: string, format: uuid }
+        post_id: { type: string, format: uuid }
+        parent_comment_id: { type: string, format: uuid, nullable: true, description: Always null for a root comment }
+        actor_id: { type: string, format: uuid }
+        actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
+        actor_name: { type: string }
+        actor_avatar_url: { type: string, nullable: true }
+        actor_verified: { type: boolean }
+        content: { type: string, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        replies_count: { type: integer, format: int64, minimum: 0, description: Number of currently visible replies }
+    SocialCommentReplyV2:
+      type: object
+      required: [id, post_id, parent_comment_id, actor_id, actor_type, actor_name, actor_avatar_url,
+        actor_verified, content, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        post_id: { type: string, format: uuid }
+        parent_comment_id: { type: string, format: uuid, description: The top-level parent comment }
+        actor_id: { type: string, format: uuid }
+        actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
+        actor_name: { type: string }
+        actor_avatar_url: { type: string, nullable: true }
+        actor_verified: { type: boolean }
+        content: { type: string, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SocialReplyMutationV2:
+      type: object
+      required: [comment_id, parent_comment_id, post_id, actor_id, actor_type, actor_name,
+        actor_avatar_url, actor_verified, content, created_at, updated_at]
+      properties:
+        comment_id: { type: string, format: uuid }
+        parent_comment_id: { type: string, format: uuid }
+        post_id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid }
+        actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
+        actor_name: { type: string }
+        actor_avatar_url: { type: string, nullable: true }
+        actor_verified: { type: boolean }
+        content: { type: string, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SocialBookmarkMutation:
+      type: object
+      required: [saved, post_id, created_at, removed]
+      properties:
+        saved: { type: boolean }
+        post_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time, nullable: true }
+        removed: { type: boolean, description: True only when this request deleted the caller's bookmark row }
+    SocialBookmarkedPostV2:
+      allOf:
+        - $ref: '#/components/schemas/SocialFeedItemV2'
+        - type: object
+          required: [bookmark_created_at]
+          properties:
+            bookmark_created_at: { type: string, format: date-time }
+    SocialFeedItemV3:
+      type: object
+      required: [id, actor_id, actor_type, actor_name, actor_avatar_url, actor_verified, content, created_at,
+        updated_at, likes_count, comments_count, shares_count, liked_by_me, shared_by_me, saved_by_me, media, shared_post]
+      properties:
+        id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid }
+        actor_type: { type: string, enum: [HUMAN, ORGANIZATION] }
+        actor_name: { type: string }
+        actor_avatar_url: { type: string, nullable: true }
+        actor_verified: { type: boolean }
+        content: { type: string, nullable: true, maxLength: 5000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        edited_at: { type: string, format: date-time, nullable: true }
+        likes_count: { type: integer, format: int64 }
+        comments_count: { type: integer, format: int64 }
+        shares_count: { type: integer, format: int64 }
+        liked_by_me: { type: boolean }
+        shared_by_me: { type: boolean }
+        saved_by_me: { type: boolean, description: True only when auth.uid() has bookmarked this post }
+        media: { type: array, items: { $ref: '#/components/schemas/SocialPostMedia' } }
+        shared_post: { $ref: '#/components/schemas/SocialOriginalPost' }
     EventRegistration:
       type: object
       properties:
@@ -811,6 +898,161 @@ security:
 - apiKeyAuth: []
   jwt: []
 paths:
+  /rest/v1/rpc/get_social_feed_v3:
+    post:
+      summary: Backward-compatible multi-actor Social Feed projection with caller-owned saved_by_me state
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_before_created_at: { type: string, format: date-time, nullable: true }
+                p_before_id: { type: string, format: uuid, nullable: true }
+                p_limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Feed ordered by created_at DESC, id DESC; hidden and unreadable content is omitted
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SocialFeedItemV3' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_social_post_comments_v3:
+    post:
+      summary: Return visible top-level comments only, with the count of their visible direct replies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_post_id]
+              properties:
+                p_post_id: { type: string, format: uuid }
+                p_before_created_at: { type: string, format: date-time, nullable: true }
+                p_before_id: { type: string, format: uuid, nullable: true }
+                p_limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Root comments ordered by created_at ASC, id ASC, with replies_count
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SocialCommentV3' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_social_comment_replies_v2:
+    post:
+      summary: Return visible direct replies for one visible top-level comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_parent_comment_id]
+              properties:
+                p_parent_comment_id: { type: string, format: uuid }
+                p_before_created_at: { type: string, format: date-time, nullable: true }
+                p_before_id: { type: string, format: uuid, nullable: true }
+                p_limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Direct replies ordered by created_at ASC, id ASC; replies to replies are never returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SocialCommentReplyV2' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/reply_to_social_comment_v2:
+    post:
+      summary: Create a one-level reply using the post id of the selected top-level parent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_comment_id, p_actor_id, p_content]
+              additionalProperties: false
+              properties:
+                p_comment_id: { type: string, format: uuid }
+                p_actor_id: { type: string, format: uuid }
+                p_content: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200':
+          description: Created reply with parent id, derived post id, validated actor projection and timestamps
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialReplyMutationV2' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/bookmark_social_post_v2:
+    post:
+      summary: Idempotently bookmark a currently readable Social Feed post for the authenticated human account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_post_id]
+              additionalProperties: false
+              properties:
+                p_post_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 'Idempotent result: saved=true, post_id, created_at, removed=false'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialBookmarkMutation' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/unbookmark_social_post_v2:
+    post:
+      summary: Idempotently remove only the authenticated human account's bookmark, including for hidden posts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_post_id]
+              additionalProperties: false
+              properties:
+                p_post_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 'Idempotent result: saved=false, post_id, created_at=null, removed'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialBookmarkMutation' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_my_social_bookmarked_posts_v2:
+    post:
+      summary: List only the authenticated user's readable bookmarked posts with bookmark timestamps
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_before_created_at: { type: string, format: date-time, nullable: true }
+                p_before_id: { type: string, format: uuid, nullable: true }
+                p_limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Saved posts ordered by bookmark_created_at DESC, id DESC; hidden and unreadable content is omitted
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SocialBookmarkedPostV2' }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+
   /rest/v1/graduate_profiles:
     get:
       summary: 'Own profile (RLS returns only the caller''s row). Filter: ?profile_id=eq.<uid>'
@@ -1543,7 +1785,7 @@ paths:
         4XX: { $ref: '#/components/responses/BusinessError' }
   /rest/v1/rpc/get_social_post_comments_v2:
     post:
-      summary: Comments for a visible post with actor attribution
+      summary: Top-level comments for older clients; new threaded clients use v3 and the dedicated replies operation
       requestBody:
         required: true
         content:

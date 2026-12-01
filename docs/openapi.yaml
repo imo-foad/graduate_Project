@@ -115,7 +115,7 @@ servers:
                 p_post_id: { type: string, format: uuid }
       responses:
         '200':
-          description: Idempotent result {saved: true, post_id, created_at, removed: false}
+          description: 'Idempotent result: saved=true, post_id, created_at, removed=false'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SocialBookmarkMutation' }
@@ -135,7 +135,7 @@ servers:
                 p_post_id: { type: string, format: uuid }
       responses:
         '200':
-          description: Idempotent result {saved: false, post_id, created_at: null, removed}
+          description: 'Idempotent result: saved=false, post_id, created_at=null, removed'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SocialBookmarkMutation' }

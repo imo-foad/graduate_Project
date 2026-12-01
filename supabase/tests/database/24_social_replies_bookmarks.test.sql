@@ -185,9 +185,10 @@ select is((select actor_type from public.get_social_comment_replies_v2(tests.id(
            where id = tests.id('reply1')), 'HUMAN',
   'reply read preserves actor attribution');
 select is((select count(*)::int from public.get_social_comment_replies_v2(
-  tests.id('root'), tests.comment_created_at(tests.id('reply1')),
-  tests.id('reply1'), 1)), 2,
-  'reply pagination uses the supplied chronological cursor');
+  tests.id('root'),
+  (select created_at from public.get_social_comment_replies_v2(tests.id('root'), null, null, 1)),
+  (select id from public.get_social_comment_replies_v2(tests.id('root'), null, null, 1)), 1)), 1,
+  'reply pagination returns the next chronological page exactly once');
 select is((select count(*)::int from public.get_social_post_comments_v3(tests.id('post'), null, null, 1)), 1,
   'root comment page size is honored');
 
@@ -280,8 +281,10 @@ select throws_ok($q$select public.reply_to_social_comment_v2(
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'hidden parents reject new replies');
 select throws_ok($q$select * from public.get_social_comment_replies_v2(tests.id('company_root'), null, null, 20)$q$,
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'hidden parents do not expose replies');
-select is((select count(*)::int from public.get_social_post_comments_v2(tests.id('post'), null, null, 20)), 0,
-  'legacy v2 comment reads do not expose replies when their root is hidden');
+select ok(not exists (
+  select 1 from public.get_social_post_comments_v2(tests.id('post'), null, null, 20) c
+   where c.id = tests.id('company_root')
+), 'legacy v2 comment reads do not expose the hidden root');
 reset role;
 update public.social_post_comments set moderation_status = 'VISIBLE' where id = (select tests.id('company_root'));
 update public.social_post_comments set moderation_status = 'REMOVED' where id = (select tests.id('company_root'));

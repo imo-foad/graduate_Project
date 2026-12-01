@@ -721,7 +721,20 @@ async function cleanup() {
     try { sql(`delete from public.companies where id = '${id}'`); } catch { /* best effort */ }
   }
   for (const id of createdUsers) {
-    try { sql(`delete from auth.users where id = '${id}'`); } catch { /* best effort */ }
+    try {
+      // Moderation history is immutable and deliberately RESTRICTs deletion of its actor. A
+      // reporter's fixture account is also retained when its report has an audit event, because
+      // deleting that report would SET NULL report_id and mutate the immutable audit row.
+      const hasImmutableModerationAudit = sql(`select exists (
+        select 1 from private.social_moderation_events e
+         where e.actor_user_id = '${id}'
+            or e.report_id in (
+              select r.id from private.social_content_reports r where r.reporter_id = '${id}'
+            )
+      )`);
+      if (hasImmutableModerationAudit === "t") continue;
+      sql(`delete from auth.users where id = '${id}'`);
+    } catch { /* best effort inside the disposable local database */ }
   }
 }
 

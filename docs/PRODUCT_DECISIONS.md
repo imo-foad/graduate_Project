@@ -356,6 +356,17 @@ Approved implementation decisions for the multi-identity Social Feed:
 - **Durable cleanup.** Removed and deleted images enter `private.social_media_cleanup_queue` with a retryable, leased claim/complete/fail lifecycle; retired storage paths can never be re-registered, so a retry cannot delete a newer unrelated post's image.
 
 ---
+## 10B. Social threaded replies and post bookmarks
+
+Approved additive Social Feed capabilities:
+
+- **Threaded comment replies:** support one level only. A reply belongs to one top-level comment; replies to replies are rejected. Root deletion cascades to its direct replies. Existing v1/v2 clients retain their top-level-only response contracts; new clients use dedicated reply and root-comment v3 RPCs.
+- **Social Post Bookmarks:** users save posts as their authenticated human account, independent of the selected publishing actor. Bookmark rows are private and owner-scoped; duplicate save/remove requests are idempotent. Hidden or otherwise unreadable content is omitted from saved-post retrieval, and permanent post deletion removes its bookmarks.
+- **Additive feed state:** feed v3 adds `saved_by_me`; existing feed v2 remains available with its prior response shape.
+- These capabilities do not change `saved_opportunities`, company publishing rules, social actor authorization, existing rate limits, or moderation policy.
+
+---
+
 ## 11. External dependencies — only items that may remain externally blocked
 
 These are dependencies, not undecided product rules:

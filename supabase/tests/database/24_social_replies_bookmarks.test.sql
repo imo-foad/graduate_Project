@@ -65,9 +65,14 @@ begin
   insert into public.companies(name, verification_status, created_by)
   values ('Thread Verified Co', 'VERIFIED', tests.id('owner'))
   returning id into v_company;
+  insert into public.companies(name, verification_status, created_by)
+  values ('Thread Pending Co', 'PENDING_REVIEW', tests.id('owner'));
   insert into public.company_memberships(company_id, user_id, role)
   values (v_company, tests.id('owner'), 'OWNER'),
          (v_company, tests.id('viewer'), 'VIEWER');
+  insert into public.company_memberships(company_id, user_id, role)
+  select c.id, tests.id('owner'), 'OWNER' from public.companies c
+   where c.name = 'Thread Pending Co';
 end $$;
 
 -- Create two visible posts from a graduate owner.
@@ -215,14 +220,35 @@ select tests.login('viewer');
 select throws_ok($q$select public.reply_to_social_comment_v2(
   tests.id('company_root'), tests.company_actor('Thread Verified Co'), 'Viewer cannot reply')$q$,
   'PT403', 'SOCIAL_ACTOR_NOT_AUTHORIZED', 'VIEWER cannot reply as an organization');
+-- A parent that already owns replies cannot be converted into another comment's reply.
+select tests.login('graduate');
+select tests.put('second_root', (public.add_social_comment_v2(
+  tests.id('post'), tests.human_actor('graduate'), 'Second top-level parent'))->>'comment_id');
+reset role;
+select throws_ok($q$update public.social_post_comments
+  set parent_comment_id = tests.id('second_root') where id = tests.id('company_root')$q$,
+  'PT422', 'INVALID_INPUT', 'a parent with children cannot be converted into a reply');
 reset role;
 update public.companies set verification_status = 'SUSPENDED' where name = 'Thread Verified Co';
 select tests.login('owner');
 select throws_ok($q$select public.reply_to_social_comment_v2(
   tests.id('company_root'), tests.company_actor('Thread Verified Co'), 'Suspended reply')$q$,
   'PT403', 'ORGANIZATION_SUSPENDED', 'suspended organization cannot reply');
+select throws_ok($q$select public.reply_to_social_comment_v2(
+  tests.id('company_root'), tests.company_actor('Thread Pending Co'), 'Pending reply')$q$,
+  'PT403', 'ORGANIZATION_NOT_VERIFIED', 'pending organization cannot reply');
 reset role;
 update public.companies set verification_status = 'VERIFIED' where name = 'Thread Verified Co';
+
+-- A suspended human account cannot create a reply even with its own actor id.
+reset role;
+update public.profiles set account_status = 'SUSPENDED' where id = (select tests.id('student'));
+select tests.login('student');
+select throws_ok($q$select public.reply_to_social_comment_v2(
+  tests.id('company_root'), tests.human_actor('student'), 'Inactive user reply')$q$,
+  'PT403', 'ACCOUNT_UNAVAILABLE', 'inactive accounts cannot reply');
+reset role;
+update public.profiles set account_status = 'ACTIVE' where id = (select tests.id('student'));
 
 -- Hiding the parent blocks both creating and reading replies. Restoring it restores visibility.
 update public.social_post_comments set moderation_status = 'HIDDEN' where id = (select tests.id('company_root'));
@@ -234,6 +260,15 @@ select throws_ok($q$select * from public.get_social_comment_replies_v2(tests.id(
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'hidden parents do not expose replies');
 reset role;
 update public.social_post_comments set moderation_status = 'VISIBLE' where id = (select tests.id('company_root'));
+update public.social_post_comments set moderation_status = 'REMOVED' where id = (select tests.id('company_root'));
+select tests.login('student');
+select throws_ok($q$select public.reply_to_social_comment_v2(
+  tests.id('company_root'), tests.human_actor('student'), 'Reply to removed parent')$q$,
+  'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'removed parents reject replies');
+select throws_ok($q$select * from public.get_social_comment_replies_v2(
+  tests.id('company_root'), null, null, 20)$q$,
+  'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'removed parents do not expose their replies');
+reset role;
 
 -- Bookmark operations: JWT owner, idempotency, independent users, and saved_by_me projection.
 select tests.login('student');

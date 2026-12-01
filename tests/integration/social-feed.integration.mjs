@@ -445,6 +445,18 @@ async function main() {
     (await rpc(viewer.token, "reply_to_social_comment_v2", {
       p_comment_id: rootCommentId, p_actor_id: companyActor.actor_id, p_content: "Viewer reply",
     })).status === 403);
+  sql(`update public.companies set verification_status = 'PENDING_REVIEW' where id = '${companyId}'`);
+  pass("unverified company cannot publish a reply",
+    (await rpc(owner.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: companyActor.actor_id, p_content: "Pending company reply",
+    })).status === 403);
+  sql(`update public.companies set verification_status = 'VERIFIED' where id = '${companyId}'`);
+  sql(`update public.profiles set account_status = 'SUSPENDED' where id = '${student.id}'`);
+  pass("inactive human account cannot reply",
+    (await rpc(student.token, "reply_to_social_comment_v2", {
+      p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "Inactive user reply",
+    })).status === 403);
+  sql(`update public.profiles set account_status = 'ACTIVE' where id = '${student.id}'`);
 
   pass("another user cannot edit a reply",
     (await rpc(outsider.token, "update_social_comment_v2", {
@@ -468,7 +480,19 @@ async function main() {
     (await rpc(student.token, "reply_to_social_comment_v2", {
       p_comment_id: rootCommentId, p_actor_id: studentActor.actor_id, p_content: "Reply while hidden",
     })).status === 404);
+  pass("legacy v2 comment reads do not expose replies while their parent is hidden",
+    (await rpc(student.token, "get_social_post_comments_v2", {
+      p_post_id: gradPost.json.post_id,
+    })).json.length === 0);
   sql(`update public.social_post_comments set moderation_status = 'VISIBLE' where id = '${rootCommentId}'`);
+  const removedParent = await rpc(graduate.token, "add_social_comment_v2", {
+    p_post_id: gradPost.json.post_id, p_actor_id: gradActor.actor_id, p_content: "Synthetic removed parent",
+  });
+  sql(`update public.social_post_comments set moderation_status = 'REMOVED' where id = '${removedParent.json.comment_id}'`);
+  pass("removed parent blocks reply reads",
+    (await rpc(student.token, "get_social_comment_replies_v2", {
+      p_parent_comment_id: removedParent.json.comment_id,
+    })).status === 404);
 
   // Root deletion races the reply insert. Either the reply commits first and cascades, or it
   // observes the deleted parent; neither outcome may leave an orphaned row.

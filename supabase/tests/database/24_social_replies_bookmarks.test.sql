@@ -147,6 +147,8 @@ select throws_ok($q$select public.reply_to_social_comment_v2(
   'PT422', 'INVALID_INPUT', 'reply content is capped at 2000 characters');
 select is((select count(*)::int from public.get_social_post_comments_v3(tests.id('post'), null, null, 50)), 1,
   'root-comments v3 excludes replies');
+select is((select count(*)::int from public.get_social_post_comments_v2(tests.id('post'), null, null, 50)), 1,
+  'the existing v2 read remains top-level-only for older clients');
 select is((select replies_count from public.get_social_post_comments_v3(tests.id('post'), null, null, 50)
            where id = tests.id('root')), 3::bigint,
   'root comments report the visible reply count');

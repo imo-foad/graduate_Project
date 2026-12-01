@@ -530,6 +530,135 @@ begin
    limit p_limit;
 end $get_social_feed_v3$;
 
+-- Existing v1/v2 comment clients retain their original top-level-only view. Returning a reply
+-- in the old flat row shape would make older clients render it as a new root comment.
+create or replace function public.get_social_post_comments_v2(
+  p_post_id uuid,
+  p_before_created_at timestamptz default null,
+  p_before_id uuid default null,
+  p_limit integer default 20
+)
+returns table (
+  id uuid,
+  post_id uuid,
+  actor_id uuid,
+  actor_type text,
+  actor_name text,
+  actor_avatar_url text,
+  actor_verified boolean,
+  content text,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+language plpgsql stable security definer set search_path = ''
+as $get_social_post_comments_v2$
+declare v_uid uuid := public._require_uid();
+begin
+  perform public._require_active_social_user(v_uid);
+  if p_limit is null or p_limit < 1 or p_limit > 50
+     or ((p_before_created_at is null) is distinct from (p_before_id is null)) then
+    raise exception 'INVALID_INPUT' using errcode = 'PT422';
+  end if;
+  if private.social_post_is_readable(p_post_id) is not true then
+    raise exception 'SOCIAL_POST_NOT_FOUND' using errcode = 'PT404';
+  end if;
+  return query
+  select c.id, c.post_id, c.actor_id, ac.actor_type, ac.display_name, ac.avatar_url, ac.verified,
+         c.content, c.created_at, c.updated_at
+    from public.social_post_comments c
+    join private.social_actor_cards ac on ac.actor_id = c.actor_id
+    join public.profiles p on p.id = c.author_profile_id and p.account_status = 'ACTIVE'
+   where c.post_id = p_post_id
+     and c.parent_comment_id is null
+     and c.moderation_status = 'VISIBLE'
+     and ac.is_active
+     and (p_before_created_at is null or (c.created_at, c.id) > (p_before_created_at, p_before_id))
+   order by c.created_at asc, c.id asc
+   limit p_limit;
+end $get_social_post_comments_v2$;
+
+-- Keep the historical v2 feed counter aligned with its top-level-only comments endpoint.
+create or replace function public.get_social_feed_v2(
+  p_before_created_at timestamptz default null,
+  p_before_id uuid default null,
+  p_limit integer default 20
+)
+returns table (
+  id uuid,
+  actor_id uuid,
+  actor_type text,
+  actor_name text,
+  actor_avatar_url text,
+  actor_verified boolean,
+  content text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  edited_at timestamptz,
+  likes_count bigint,
+  comments_count bigint,
+  shares_count bigint,
+  liked_by_me boolean,
+  shared_by_me boolean,
+  media jsonb,
+  shared_post jsonb
+)
+language plpgsql stable security definer set search_path = ''
+as $get_social_feed_v2$
+declare v_uid uuid := public._require_uid(); v_actor uuid;
+begin
+  perform public._require_active_social_user(v_uid);
+  if p_limit is null or p_limit < 1 or p_limit > 50
+     or ((p_before_created_at is null) is distinct from (p_before_id is null)) then
+    raise exception 'INVALID_INPUT' using errcode = 'PT422';
+  end if;
+  select a.id into v_actor from public.social_actors a
+   where a.actor_type = 'HUMAN' and a.profile_id = v_uid;
+
+  return query
+  select sp.id, sp.actor_id, ac.actor_type, ac.display_name, ac.avatar_url, ac.verified,
+         sp.content, sp.created_at, sp.updated_at, sp.edited_at,
+         (select count(*) from public.social_post_likes l where l.post_id = sp.id),
+         (select count(*) from public.social_post_comments c
+           where c.post_id = sp.id and c.moderation_status = 'VISIBLE'
+             and c.parent_comment_id is null),
+         (select count(*) from public.social_posts s
+           where s.shared_post_id = sp.id and s.moderation_status = 'VISIBLE'
+             and private.social_post_is_readable(s.id)),
+         exists (select 1 from public.social_post_likes mine
+                  where mine.post_id = sp.id and mine.actor_id = v_actor),
+         exists (select 1 from public.social_posts mine_share
+                  where mine_share.shared_post_id = sp.id and mine_share.actor_id = v_actor
+                    and mine_share.moderation_status = 'VISIBLE'),
+         private.social_post_media_json(sp.id),
+         case when sp.shared_post_id is null then null else (
+           select jsonb_build_object(
+             'id', o.id,
+             'actor_id', o.actor_id,
+             'actor_type', oac.actor_type,
+             'actor_name', oac.display_name,
+             'actor_avatar_url', oac.avatar_url,
+             'actor_verified', oac.verified,
+             'content', o.content,
+             'created_at', o.created_at,
+             'media', private.social_post_media_json(o.id)
+           )
+             from public.social_posts o
+             join private.social_actor_cards oac on oac.actor_id = o.actor_id
+            where o.id = sp.shared_post_id and o.moderation_status = 'VISIBLE'
+         ) end
+    from public.social_posts sp
+    join private.social_actor_cards ac on ac.actor_id = sp.actor_id
+    join public.profiles publisher on publisher.id = sp.author_profile_id and publisher.account_status = 'ACTIVE'
+   where sp.moderation_status = 'VISIBLE'
+     and ac.is_active
+     and (ac.company_id is null or ac.organization_status = 'VERIFIED')
+     and private.social_post_is_readable(sp.id)
+     and (p_before_created_at is null
+       or (sp.created_at, sp.id) < (p_before_created_at, p_before_id))
+   order by sp.created_at desc, sp.id desc
+   limit p_limit;
+end $get_social_feed_v2$;
+
 -- ---------------------------------------------------------------------------------------------------
 -- 5. Explicit execute grants: only authenticated users may call client RPCs. Raw bookmark rows stay closed.
 -- ---------------------------------------------------------------------------------------------------

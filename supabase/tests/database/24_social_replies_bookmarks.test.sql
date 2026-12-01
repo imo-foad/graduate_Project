@@ -168,11 +168,12 @@ select throws_ok($q$insert into public.social_post_comments
   (post_id, author_profile_id, actor_id, parent_comment_id, content)
   values (tests.id('other_post'), tests.id('student'), tests.human_actor('student'), tests.id('root'), 'cross post')$q$,
   'PT404', 'SOCIAL_COMMENT_NOT_FOUND', 'a reply cannot reference a parent from another post');
-select ok(not exists (
+select ok(exists (
   select 1 from pg_constraint
    where conrelid = 'public.social_post_comments'::regclass
      and conname = 'social_post_comments_parent_same_post_fk'
-), 'cross-post rule is enforced by the guarded parent lookup before the FK');
+), 'a composite parent/post foreign key is installed');
+select tests.put('self_id', gen_random_uuid());
 select throws_ok($q$insert into public.social_post_comments
   (id, post_id, author_profile_id, actor_id, parent_comment_id, content)
   values (tests.id('self_id'), tests.id('post'), tests.id('student'),

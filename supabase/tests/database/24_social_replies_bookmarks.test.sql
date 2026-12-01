@@ -353,10 +353,20 @@ select tests.login('student');
 select tests.put('other_post_bookmark', (public.bookmark_social_post_v2(tests.id('other_post'))->>'post_id'));
 select is((select count(*)::int from public.get_my_social_bookmarked_posts_v2(null, null, 1)), 1,
   'saved posts honor page size');
-select ok((select count(*)::int from public.get_my_social_bookmarked_posts_v2(
+select is((select count(*)::int from public.get_my_social_bookmarked_posts_v2(
   (select bookmark_created_at from public.get_my_social_bookmarked_posts_v2(null, null, 1)),
-  (select id from public.get_my_social_bookmarked_posts_v2(null, null, 1)), 1)) <= 1,
-  'saved-post keyset cursor returns no more than the requested page size');
+  (select id from public.get_my_social_bookmarked_posts_v2(null, null, 1)), 1)), 1,
+  'saved-post keyset cursor returns the next page exactly once');
+reset role;
+update public.social_posts set moderation_status = 'REMOVED' where id = (select tests.id('other_post'));
+select tests.login('student');
+select is((select count(*)::int from public.get_my_social_bookmarked_posts_v2(null, null, 20)
+           where id = tests.id('other_post')), 0,
+  'removed posts are excluded from saved-post retrieval');
+select throws_ok($q$select public.bookmark_social_post_v2(tests.id('other_post'))$q$,
+  'PT404', 'SOCIAL_POST_NOT_FOUND', 'removed posts cannot be newly bookmarked');
+reset role;
+update public.social_posts set moderation_status = 'VISIBLE' where id = (select tests.id('other_post'));
 
 -- Inactive accounts cannot bookmark.
 reset role;

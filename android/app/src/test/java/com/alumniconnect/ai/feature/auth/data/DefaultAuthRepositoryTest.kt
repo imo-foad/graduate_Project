@@ -73,7 +73,9 @@ class DefaultAuthRepositoryTest {
             expiresAtEpochSeconds = 900
         )
         val session = FakeSessionRepository(SessionState.RefreshRequired(oldTokens))
+        var refreshCalls = 0
         val engine = MockEngine {
+            refreshCalls += 1
             respond(
                 """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}""",
                 HttpStatusCode.BadRequest,
@@ -83,6 +85,7 @@ class DefaultAuthRepositoryTest {
         val repository = repository(session, engine)
 
         assertNull(repository.currentAccessToken())
+        assertEquals(1, refreshCalls)
         assertEquals(SessionState.SignedOut, session.state.value)
     }
 

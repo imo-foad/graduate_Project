@@ -266,6 +266,7 @@ class AuthViewModel(
                                     resendSecondsRemaining = 0
                                 )
                             }
+                            eventChannel.trySend(AuthUiEvent.EmailConfirmed)
                         }
                         is AppResult.Failure -> {
                             inFlightCallbackFingerprint = null

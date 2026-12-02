@@ -20,6 +20,7 @@ import com.alumniconnect.ai.feature.auth.presentation.AuthUiEvent
 import com.alumniconnect.ai.feature.auth.presentation.AuthViewModel
 import com.alumniconnect.ai.feature.auth.presentation.AuthViewModelFactory
 import com.alumniconnect.ai.feature.auth.presentation.EmailConfirmationScreen
+import com.alumniconnect.ai.feature.auth.presentation.EmailConfirmedScreen
 import com.alumniconnect.ai.feature.auth.presentation.LoginScreen
 import com.alumniconnect.ai.feature.auth.presentation.RegistrationScreen
 import com.alumniconnect.ai.feature.designsystem.DesignSystemShowcase
@@ -45,6 +46,10 @@ fun AppNavHost(
             when (event) {
                 AuthUiEvent.RegistrationSubmitted ->
                     navController.navigate(AppRoutes.EMAIL_CONFIRMATION) {
+                        launchSingleTop = true
+                    }
+                AuthUiEvent.EmailConfirmed ->
+                    navController.navigate(AppRoutes.EMAIL_CONFIRMED) {
                         launchSingleTop = true
                     }
                 AuthUiEvent.AccountAlreadyConfirmed ->
@@ -93,6 +98,15 @@ fun AppNavHost(
             EmailConfirmationScreen(
                 viewModel = authViewModel,
                 onBack = navController::navigateUp
+            )
+        }
+
+        composable(AppRoutes.EMAIL_CONFIRMED) {
+            EmailConfirmedScreen(
+                viewModel = authViewModel,
+                onBack = { navController.navigate(AppRoutes.FEED) { launchSingleTop = true } },
+                onContinue = { navController.navigate(AppRoutes.FEED) { launchSingleTop = true } },
+                onProfile = { navController.navigate(AppRoutes.PROFILE) { launchSingleTop = true } }
             )
         }
 

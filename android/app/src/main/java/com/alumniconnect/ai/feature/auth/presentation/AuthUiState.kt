@@ -50,4 +50,5 @@ enum class AuthUiError {
 sealed interface AuthUiEvent {
     data object RegistrationSubmitted : AuthUiEvent
     data object AccountAlreadyConfirmed : AuthUiEvent
+    data object EmailConfirmed : AuthUiEvent
 }

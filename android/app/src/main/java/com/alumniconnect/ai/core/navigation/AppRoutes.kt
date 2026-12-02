@@ -12,6 +12,7 @@ object AppRoutes {
     const val SIGN_IN = "auth/sign-in"
     const val REGISTER = "auth/register"
     const val EMAIL_CONFIRMATION = "auth/email-confirmation"
+    const val EMAIL_CONFIRMED = "auth/email-confirmed"
 
     const val FEED = "feed"
     const val BOOKMARKS = "bookmarks"
@@ -45,6 +46,7 @@ object AppRoutes {
         SIGN_IN,
         REGISTER,
         EMAIL_CONFIRMATION,
+        EMAIL_CONFIRMED,
         FEED,
         BOOKMARKS,
         OPPORTUNITIES,

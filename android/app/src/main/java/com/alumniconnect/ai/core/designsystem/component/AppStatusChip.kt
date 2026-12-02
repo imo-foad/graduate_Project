@@ -2,7 +2,13 @@ package com.alumniconnect.ai.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,20 +73,31 @@ fun AppStatusChip(
     }
 
     val shape = RoundedCornerShape(AppRadius.extraSmall)
-    Text(
-        text = text,
+    Row(
         modifier = modifier
             .clip(shape)
             .background(visuals.background)
             .border(AppDimens.borderWidth, visuals.border, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
-        style = TextStyle(
-            fontFamily = AppFontFamily.sans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp
-        ),
-        color = visuals.content,
-        maxLines = 1
-    )
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(visuals.content)
+        )
+        Text(
+            text = text,
+            style = TextStyle(
+                fontFamily = AppFontFamily.sans,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.5.sp,
+                lineHeight = 15.sp
+            ),
+            color = visuals.content,
+            maxLines = 1
+        )
+    }
 }

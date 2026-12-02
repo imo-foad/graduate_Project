@@ -81,7 +81,7 @@
     <string name="auth_notice_account_already_confirmed">This account\'s email is already confirmed. Sign in with the password used for that account.</string>
 
     <!-- Phase 1 authentication -->
-    <string name="auth_institute_name">Modern Education Technology Institute</string>
+    <string name="auth_institute_name">Egyptian Higher Institute of Commerce and Computers in Mansoura</string>
     <string name="auth_start_subtitle">Connect, grow, and build your future</string>
     <string name="auth_login_title">Sign in to your account</string>
     <string name="auth_identifier_hint">Email address or phone number</string>
@@ -137,4 +137,50 @@
     <string name="auth_error_account_unavailable">This account is currently unavailable.</string>
     <string name="auth_error_confirmation_not_verified">Confirm your email before continuing.</string>
     <string name="auth_error_pkce_not_configured">This confirmation link uses a sign-in method that is not configured in this app.</string>
+    <!-- Phase 1 redesigned auth copy -->
+    <string name="auth_login_subtitle">Follow your requests, recommendations and professional profile in one place.</string>
+    <string name="auth_identifier_label">Email or phone</string>
+    <string name="auth_tag_required">Required</string>
+    <string name="auth_tag_optional">Optional</string>
+    <string name="auth_identifier_helper">Email is the primary sign-in method. Phone is only for legacy demo accounts.</string>
+    <string name="auth_login_footer">Sign in is available only to graduates, students and faculty of the institute.</string>
+    <string name="auth_error_login_banner">The email or password is incorrect. Try again.</string>
+    <string name="auth_register_help">Help</string>
+    <string name="auth_step_data">Your data</string>
+    <string name="auth_step_email">Email confirmation</string>
+    <string name="auth_step_identity">Identity</string>
+    <string name="auth_synthetic_id_hint">SYNTH-…</string>
+    <string name="auth_synthetic_id_helper">Your identity record is derived from it. The platform determines your identity (student / graduate / faculty) from it; it is not chosen manually.</string>
+    <string name="auth_confirmation_heading">Open your email and confirm your account</string>
+    <string name="auth_confirmation_body_masked">We requested sending a confirmation link to %1$s. Open the link, then return to the app to complete registration.</string>
+    <string name="auth_status_pending_title">Waiting for the link to be opened</string>
+    <string name="auth_status_pending_chip">Pending</string>
+    <string name="auth_status_pending_subtitle">Email not confirmed yet · Status updated from the server</string>
+    <string name="auth_steps_section">Steps</string>
+    <string name="auth_step1_title">Open your email</string>
+    <string name="auth_step1_subtitle">Message from the institute</string>
+    <string name="auth_step2_title">Tap “Confirm email”</string>
+    <string name="auth_step2_subtitle">The link opens the confirmation page</string>
+    <string name="auth_step3_title">Return to the app</string>
+    <string name="auth_step3_subtitle">Account activation completes after email confirmation</string>
+    <string name="auth_verify_button">✓ I returned from email · Check status</string>
+    <string name="auth_no_link_received">Didn\'t receive the link?</string>
+    <string name="auth_cooldown_remaining">Server cooldown remaining: %1$d seconds</string>
+    <string name="auth_resend_link">Resend link</string>
+    <string name="auth_resend_link_disabled">Resend link · Available after cooldown</string>
+    <string name="auth_resend_info_box">Accepting a send request does not prove delivery. Resend is an explicit request only: 5 attempts allowed, with a 60-second cooldown set by the server. Check your spam folder.</string>
+    <string name="auth_confirmed_heading">Your email is confirmed</string>
+    <string name="auth_confirmed_body">Your email has been confirmed and your account activation completed successfully. You can now continue using the platform.</string>
+    <string name="auth_confirmed_chip">Confirmed</string>
+    <string name="auth_confirmed_card_subtitle">Confirmed email · %1$s</string>
+    <string name="auth_next_section">Next</string>
+    <string name="auth_identity_linked_title">Demo identity linked</string>
+    <string name="auth_identity_linked_subtitle">Identity linked from the local demo registry</string>
+    <string name="auth_complete_profile_title">Complete your professional profile</string>
+    <string name="auth_complete_profile_subtitle">Two minutes · Improves recommendation accuracy</string>
+    <string name="auth_continue_to_community">Continue to community</string>
+    <string name="auth_close">Close</string>
+    <string name="auth_help">Help</string>
+    <string name="auth_or">OR</string>
+    <string name="auth_envelope_icon">✉</string>
 </resources>

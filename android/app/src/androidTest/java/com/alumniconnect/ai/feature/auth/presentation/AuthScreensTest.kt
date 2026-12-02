@@ -46,9 +46,9 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("تسجيل الدخول").assertExists()
+        composeRule.onNodeWithText("سجّل الدخول إلى حسابك").assertExists()
         composeRule.onNodeWithText("كلمة المرور").assertExists()
-        composeRule.onNodeWithText("أنشئ حساباً جديداً").assertExists()
+        composeRule.onNodeWithText("إنشاء حساب جديد").assertExists()
     }
 
     @Test
@@ -65,7 +65,7 @@ class AuthScreensTest {
 
         composeRule.onNodeWithText("Sign in").assertExists()
         composeRule.onNodeWithText("Password").assertExists()
-        composeRule.onNodeWithText("Create an account").assertExists()
+        composeRule.onNodeWithText("Create account").assertExists()
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.AlumniConnectApplication
@@ -50,7 +51,7 @@ class NavigationFlowInstrumentedTest {
     fun openingRegistrationAndNavigatingBackRestoresSignIn() {
         awaitSignInScreen()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
-        composeRule.onNodeWithText("Create a new account").performClick()
+        composeRule.onNodeWithText("Create a new account").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
@@ -62,7 +63,7 @@ class NavigationFlowInstrumentedTest {
     @Test
     fun systemBackReturnsFromRegistrationToSignIn() {
         awaitSignInScreen()
-        composeRule.onNodeWithText("Create a new account").performClick()
+        composeRule.onNodeWithText("Create a new account").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 

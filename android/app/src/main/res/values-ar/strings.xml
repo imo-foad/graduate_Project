@@ -81,14 +81,14 @@
     <string name="auth_notice_account_already_confirmed">البريد الإلكتروني لهذا الحساب مؤكَّد بالفعل. سجّل الدخول باستخدام كلمة مرور الحساب.</string>
 
     <!-- Phase 1 authentication -->
-    <string name="auth_institute_name">معهد تكنولوجيا التعليم الحديث</string>
+    <string name="auth_institute_name">معهد مصر العالي للتجارة والحاسبات بالمنصورة</string>
     <string name="auth_start_subtitle">تواصل، تطوّر، وابنِ مستقبلك</string>
-    <string name="auth_login_title">تسجيل الدخول إلى حسابك</string>
+    <string name="auth_login_title">سجّل الدخول إلى حسابك</string>
     <string name="auth_identifier_hint">البريد الإلكتروني أو رقم الهاتف</string>
     <string name="auth_password">كلمة المرور</string>
     <string name="auth_sign_in">تسجيل الدخول</string>
     <string name="auth_no_account">ليس لديك حساب؟</string>
-    <string name="auth_create_account_link">إنشاء حساب</string>
+    <string name="auth_create_account_link">إنشاء حساب جديد</string>
     <string name="auth_register_title">إنشاء حسابك</string>
     <string name="auth_full_name">الاسم بالكامل</string>
     <string name="auth_full_name_hint">اكتب اسمك بالكامل</string>
@@ -101,7 +101,7 @@
     <string name="auth_register_submit">إنشاء الحساب</string>
     <string name="auth_confirmation_title">تأكيد البريد الإلكتروني</string>
     <string name="auth_confirmation_heading">تحقّق من بريدك الإلكتروني</string>
-    <string name="auth_confirmation_body">استلمنا طلب التسجيل. اتبع رابط التأكيد الذي سيُرسل إلى بريدك الإلكتروني. هذه الرسالة لا تعني بالضرورة أن البريد قد تم تسليمه.</string>
+    <string name="auth_confirmation_body">طلبنا إرسال رابط تأكيد إلى %1$s. افتح الرابط ثم ارجع إلى التطبيق لإكمال التسجيل.</string>
     <string name="auth_confirmation_email_fallback">بريدك الإلكتروني</string>
     <string name="auth_resend_attempts">المحاولات المتبقية لإعادة الإرسال: %1$d</string>
     <string name="auth_resend_after">يمكنك إعادة الإرسال بعد %1$d ثانية</string>
@@ -124,7 +124,7 @@
     <string name="auth_logout_failed_title">لم يكتمل تسجيل الخروج</string>
     <string name="auth_logout_failed_body">تعذّر مسح بيانات الجلسة الآمنة. أعد المحاولة لإكمال تسجيل الخروج.</string>
     <string name="auth_retry_logout">إعادة محاولة تسجيل الخروج</string>
-    <string name="auth_error_invalid_credentials">البريد الإلكتروني أو رقم الهاتف أو كلمة المرور غير صحيحة.</string>
+    <string name="auth_error_invalid_credentials">البريد الإلكتروني أو كلمة المرور غير صحيحة. جرّب مرة أخرى.</string>
     <string name="auth_error_email_registered">يوجد حساب بالفعل بهذا البريد الإلكتروني.</string>
     <string name="auth_error_phone_registered">يوجد حساب بالفعل برقم الهاتف هذا.</string>
     <string name="auth_error_identity_linked">هذه الهوية التجريبية مرتبطة بالفعل بحساب.</string>
@@ -137,4 +137,35 @@
     <string name="auth_error_account_unavailable">هذا الحساب غير متاح حاليًا.</string>
     <string name="auth_error_confirmation_not_verified">أكّد بريدك الإلكتروني قبل المتابعة.</string>
     <string name="auth_error_pkce_not_configured">رابط التأكيد يستخدم طريقة تسجيل دخول غير مُهيأة في التطبيق.</string>
+    <string name="auth_login_subtitle">متابعة طلباتك وتوصياتك وملفك المهني من مكان واحد.</string>
+    <string name="auth_identifier_label">البريد الإلكتروني أو هاتف</string>
+    <string name="auth_required">إلزامي</string>
+    <string name="auth_optional">اختياري</string>
+    <string name="auth_login_identifier_helper">البريد هو الطريقة الأساسية للدخول. الهاتف للحسابات التجريبية القديمة فقط.</string>
+    <string name="auth_login_audience">الدخول متاح لخريجي وطلاب وأعضاء هيئة تدريس المعهد فقط.</string>
+    <string name="auth_field_invalid">راجع البيانات المدخلة وحاول مرة أخرى.</string>
+    <string name="auth_visibility_show">إظهار</string>
+    <string name="auth_visibility_hide">إخفاء</string>
+    <string name="auth_help">مساعدة</string>
+    <string name="auth_registration_help_title">مساعدة التسجيل</string>
+    <string name="auth_registration_help_body">استخدم بياناتك الحقيقية للتواصل، وأدخل كود الهوية التجريبي المخصّص لك من سجل المعهد. لا تدخل رقمًا قوميًّا حقيقيًا ولا تختَر نوع هويتك؛ المنصة تحدد الهوية من السجل.</string>
+    <string name="auth_dialog_dismiss">حسنًا</string>
+    <string name="auth_step_details">بياناتك</string>
+    <string name="auth_step_email">تأكيد البريد</string>
+    <string name="auth_step_identity">الهوية</string>
+    <string name="auth_confirmation_waiting_title">بانتظار فتح الرابط</string>
+    <string name="auth_confirmation_unconfirmed_body">البريد لم يُؤكّد بعد · الحالة تُحدَّث من الخادم</string>
+    <string name="auth_confirmation_pending_chip">معلّق</string>
+    <string name="auth_confirmation_steps_title">الخطوات</string>
+    <string name="auth_confirmation_step_one_title">افتح بريدك الإلكتروني</string>
+    <string name="auth_confirmation_step_one_body">رسالة من معهد مصر العالي</string>
+    <string name="auth_confirmation_step_two_title">اضغط «تأكيد البريد»</string>
+    <string name="auth_confirmation_step_two_body">الرابط يفتح صفحة التأكيد</string>
+    <string name="auth_confirmation_step_three_title">ارجع إلى التطبيق</string>
+    <string name="auth_confirmation_step_three_body">نستكمل تفعيل الحساب بعد تأكيد البريد</string>
+    <string name="auth_resend_question">لم يصلك الرابط؟</string>
+    <string name="auth_resend_available">يمكنك طلب الإرسال الآن</string>
+    <string name="auth_confirmation_resend_policy">قبول طلب الإرسال لا يثبت وصول الرسالة. المحاولات المتبقية: %1$d. إعادة الإرسال بطلب صريح فقط، وبحد أقصى خمس محاولات ومهلة يحددها الخادم (60 ثانية). راجع مجلد «الرسائل غير المرغوبة».</string>
+    <string name="auth_identity_empty">لا توجد هويات مرتبطة بهذا الحساب حاليًا. تُربط الهوية من سجل المعهد بعد تأكيد الحساب.</string>
+    <string name="auth_identity_section_title">الهويات المرتبطة بحسابك</string>
 </resources>

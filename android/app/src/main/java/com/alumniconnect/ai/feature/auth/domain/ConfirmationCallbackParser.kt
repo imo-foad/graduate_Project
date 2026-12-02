@@ -45,11 +45,11 @@ class ConfirmationCallbackParser {
                 val separator = pair.indexOf('=')
                 val key = URLDecoder.decode(
                     if (separator < 0) pair else pair.substring(0, separator),
-                    StandardCharsets.UTF_8
+                    StandardCharsets.UTF_8.name()
                 )
                 val value = URLDecoder.decode(
                     if (separator < 0) "" else pair.substring(separator + 1),
-                    StandardCharsets.UTF_8
+                    StandardCharsets.UTF_8.name()
                 )
                 key.takeIf(String::isNotBlank)?.let { it to value }
             }

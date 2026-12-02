@@ -26,6 +26,7 @@ class DefaultAuthRepositoryTest {
 
     @Test
     fun concurrentRefreshesUseOneRequestAndPersistTheRotatedPair() = runBlocking {
+        try {
         val oldTokens = AccountTokens(
             accessToken = "expired-access",
             refreshToken = "latest-refresh",
@@ -88,6 +89,10 @@ class DefaultAuthRepositoryTest {
         }
         check(session.savedTokens?.refreshToken == "rotated-refresh") {
             "Rotated refresh token was not persisted in the fake session repository"
+        }
+        } catch (failure: Throwable) {
+            failure.printStackTrace(System.err)
+            throw failure
         }
     }
 

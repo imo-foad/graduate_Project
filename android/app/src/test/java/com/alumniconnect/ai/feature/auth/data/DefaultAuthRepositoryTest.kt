@@ -33,9 +33,11 @@ class DefaultAuthRepositoryTest {
         val session = FakeSessionRepository(SessionState.RefreshRequired(oldTokens))
         var refreshCalls = 0
         var observedAuthorization: String? = null
+        var observedContentType: String? = null
         val engine = MockEngine { request ->
             refreshCalls += 1
             observedAuthorization = request.headers[HttpHeaders.Authorization]
+            observedContentType = request.headers[HttpHeaders.ContentType]
             respond(
                 """
                 {
@@ -59,6 +61,7 @@ class DefaultAuthRepositoryTest {
         assertEquals("rotated-access", second.await())
         assertEquals(1, refreshCalls)
         assertNull(observedAuthorization)
+        assertEquals(ContentType.Application.Json.toString(), observedContentType)
         assertEquals("rotated-refresh", session.savedTokens?.refreshToken)
     }
 

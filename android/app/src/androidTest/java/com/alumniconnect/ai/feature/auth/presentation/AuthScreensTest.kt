@@ -51,7 +51,7 @@ class AuthScreensTest {
 
         composeRule.onNodeWithText("تسجيل الدخول").assertIsDisplayed()
         composeRule.onNodeWithText("كلمة المرور").assertIsDisplayed()
-        composeRule.onNodeWithText("إنشاء حساب").assertIsDisplayed()
+        composeRule.onNodeWithText("إنشاء حساب جديد").assertIsDisplayed()
     }
 
     @Test
@@ -68,7 +68,7 @@ class AuthScreensTest {
 
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
         composeRule.onNodeWithText("Password").assertIsDisplayed()
-        composeRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeRule.onNodeWithText("Create a new account").assertIsDisplayed()
     }
 
     @Test

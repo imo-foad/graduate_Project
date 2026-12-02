@@ -47,7 +47,8 @@ class NavigationFlowInstrumentedTest {
         composeRule.onNodeWithText("Create an account").performClick()
         composeRule.onNodeWithText("Create account").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Back").performClick()
+        // The approved HTML mock-up uses a left-arrow glyph for the back affordance.
+        composeRule.onNodeWithText("←").performClick()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 

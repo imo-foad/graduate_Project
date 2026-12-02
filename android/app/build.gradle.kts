@@ -47,6 +47,14 @@ android {
         buildConfig = true
     }
 
+    // التطبيق بيغيّر اللغة وقت التشغيل، فلازم نمنع تقسيم الحزمة حسب اللغة،
+    // وإلا موارد العربية ممكن ما تكونش موجودة على جهاز المستخدم.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -82,6 +90,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.mock)
 
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)

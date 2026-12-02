@@ -1,4 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Alumni Connect AI</string>
+
+    <!-- Navigation destinations (temporary Phase 0 placeholders) -->
+    <string name="nav_feed">Feed</string>
+    <string name="nav_bookmarks">Bookmarks</string>
+    <string name="nav_opportunities">Opportunities</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_company">Company</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_admin">Administration</string>
+    <string name="nav_sign_in">Sign in</string>
+    <string name="nav_register">Create account</string>
+    <string name="nav_email_confirmation">Email confirmation</string>
+    <string name="nav_opportunity_details">Opportunity details</string>
+
+    <!-- Phase 0 placeholder content -->
+    <string name="foundation_placeholder_message">This screen is a navigation placeholder for the application foundation. Feature screens arrive in later phases.</string>
+    <string name="foundation_open_opportunities">Open opportunities placeholder</string>
+
+    <!-- Shared actions -->
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+
+    <!-- User-facing error messages -->
+    <string name="error_title">Something went wrong</string>
+    <string name="error_no_internet">No internet connection. Check your connection and try again.</string>
+    <string name="error_dns">We could not reach the server. Check your connection and try again.</string>
+    <string name="error_timeout">The request took too long to complete. Try again.</string>
+    <string name="error_server_unavailable">The service is not available right now. Try again shortly.</string>
+    <string name="error_validation">Some of the details are not valid. Review them and try again.</string>
+    <string name="error_unauthorized">Your session has ended. Sign in again.</string>
+    <string name="error_forbidden">You do not have permission to do this.</string>
+    <string name="error_not_found">The requested item could not be found.</string>
+    <string name="error_conflict">This action conflicts with existing data. Refresh and try again.</string>
+    <string name="error_rate_limited">Too many attempts. Wait a moment and try again.</string>
+    <string name="error_server">The server could not complete the request. Try again later.</string>
+    <string name="error_malformed_response">We received an unexpected response. Try again.</string>
+    <string name="error_secure_storage">We could not access secure storage on this device. Sign in again.</string>
+    <string name="error_unknown">An unexpected error occurred. Try again.</string>
+
+    <!-- Language preference labels -->
+    <string name="app_language_system">System language</string>
+    <string name="app_language_arabic">Arabic</string>
+    <string name="app_language_english">English</string>
 </resources>

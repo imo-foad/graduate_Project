@@ -2,7 +2,6 @@ package com.alumniconnect.ai.core.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -18,8 +17,8 @@ import org.junit.runner.RunWith
 /**
  * اختبارات التنقّل الحقيقية من داخل النشاط الوحيد [MainActivity].
  *
- * ليه بنضبط اللغة في البداية؟ لأن لغة التطبيق محفوظة في التفضيلات، واختبار
- * سابق ممكن يسيب العربية — فبنبدأ من حالة معروفة قبل أي تحقق من النص.
+ * Phase 1 يبدأ بالخروج إلى شاشة تسجيل الدخول؛ لذلك نختبر انتقال إنشاء الحساب
+ * والرجوع بدلًا من افتراض أن شاشة Feed متاحة قبل المصادقة.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowInstrumentedTest {
@@ -37,31 +36,31 @@ class NavigationFlowInstrumentedTest {
     }
 
     @Test
-    fun launchStartsOnTheFeedDestination() {
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+    fun launchStartsOnTheSignInScreen() {
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
-    fun navigatingToAnotherDestinationAndBackRestoresTheFeed() {
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+    fun openingRegistrationAndNavigatingBackRestoresSignIn() {
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Open opportunities placeholder").performClick()
-        composeRule.onNodeWithText("Opportunities").assertIsDisplayed()
+        composeRule.onNodeWithText("Create an account").performClick()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
-    fun systemBackReturnsFromOpportunitiesToTheFeed() {
-        composeRule.onNodeWithText("Open opportunities placeholder").performClick()
-        composeRule.onNodeWithText("Opportunities").assertIsDisplayed()
+    fun systemBackReturnsFromRegistrationToSignIn() {
+        composeRule.onNodeWithText("Create an account").performClick()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
 
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 }

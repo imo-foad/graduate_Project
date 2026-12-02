@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AppButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +53,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alumniconnect.ai.R
@@ -65,10 +64,8 @@ import com.alumniconnect.ai.core.designsystem.component.AppStatusChip
 import com.alumniconnect.ai.core.designsystem.component.AppStatusTone
 import com.alumniconnect.ai.core.designsystem.component.AppTextField
 import com.alumniconnect.ai.core.designsystem.component.AppTopBar
-import com.alumniconnect.ai.core.designsystem.token.AppDimens
 import com.alumniconnect.ai.core.designsystem.token.AppFontFamily
 import com.alumniconnect.ai.core.designsystem.token.AppRadius
-import com.alumniconnect.ai.core.designsystem.token.AppSpacing
 import com.alumniconnect.ai.core.designsystem.token.AppTextStyles
 import com.alumniconnect.ai.core.designsystem.token.LocalAppPalette
 import com.alumniconnect.ai.core.localization.appString
@@ -163,7 +160,7 @@ fun StartupScreen() {
                 text = "ALUMNI NETWORK",
                 style = AppTextStyles.eyebrow.copy(
                     fontSize = 9.sp,
-                    letterSpacing = 0.30.sp,
+                    letterSpacing = 0.30.em,
                     textDirection = TextDirection.Ltr
                 ),
                 color = palette.onInk.copy(alpha = 0.52f)
@@ -180,7 +177,7 @@ fun StartupScreen() {
                     fontFamily = AppFontFamily.sans,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 27.sp,
-                    letterSpacing = (-0.02).sp
+                    letterSpacing = (-0.02).em
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -228,7 +225,7 @@ fun StartupScreen() {
                     text = "M.E.T",
                     style = AppTextStyles.eyebrow.copy(
                         fontSize = 8.5.sp,
-                        letterSpacing = 0.16.sp,
+                        letterSpacing = 0.16.em,
                         textDirection = TextDirection.Ltr
                     ),
                     color = palette.onInk.copy(alpha = 0.40f)
@@ -393,7 +390,7 @@ fun LoginScreen(
                 text = "OR",
                 style = AppTextStyles.eyebrow.copy(
                     fontSize = 9.5.sp,
-                    letterSpacing = 0.14.sp,
+                    letterSpacing = 0.14.em,
                     textDirection = TextDirection.Ltr
                 ),
                 color = palette.inkQuaternary,

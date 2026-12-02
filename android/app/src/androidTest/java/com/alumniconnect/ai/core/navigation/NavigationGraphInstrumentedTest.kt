@@ -8,12 +8,15 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.MainActivity
 import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.AppLocalization
 import com.alumniconnect.ai.core.theme.AlumniConnectTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -88,13 +91,21 @@ class NavigationGraphInstrumentedTest {
     }
 
     @Test
-    fun debugBuildRegistersTheDesignSystemShowcase() {
+    fun designSystemShowcaseIsRegisteredOnlyInDebugBuilds() {
+        var navigationFailure: Throwable? = null
         composeRule.runOnIdle {
-            navController.navigate(AppRoutes.DESIGN_SYSTEM_SHOWCASE)
+            navigationFailure = runCatching {
+                navController.navigate(AppRoutes.DESIGN_SYSTEM_SHOWCASE)
+            }.exceptionOrNull()
         }
-        composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Design system").assertIsDisplayed()
+        if (BuildConfig.DEBUG) {
+            assertNull(navigationFailure)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Design system").assertIsDisplayed()
+        } else {
+            assertTrue(navigationFailure is IllegalArgumentException)
+        }
     }
 
     @Test

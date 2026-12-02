@@ -20,7 +20,17 @@ val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY")
     .orElse(providers.environmentVariable("SUPABASE_ANON_KEY"))
     .getOrElse("")
 
+// Instrumentation normally targets Debug. CI can select Release to verify that
+// BuildConfig.DEBUG actually removes development-only navigation destinations.
+val androidTestBuildType = providers.gradleProperty("ANDROID_TEST_BUILD_TYPE")
+    .orElse("debug")
+    .get()
+require(androidTestBuildType in setOf("debug", "release")) {
+    "ANDROID_TEST_BUILD_TYPE must be either 'debug' or 'release'"
+}
+
 android {
+    testBuildType = androidTestBuildType
     namespace = "com.alumniconnect.ai"
 
     compileSdk {
@@ -40,6 +50,16 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", supabaseUrl.asBuildConfigString())
         buildConfigField("String", "SUPABASE_ANON_KEY", supabaseAnonKey.asBuildConfigString())
+    }
+
+    buildTypes {
+        getByName("release") {
+            // A CI-only signing config is required to install the non-debuggable
+            // Release APK for instrumentation. It is never used for distribution.
+            if (androidTestBuildType == "release") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
     }
 
     buildFeatures {

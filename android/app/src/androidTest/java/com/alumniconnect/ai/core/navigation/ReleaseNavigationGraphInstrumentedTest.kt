@@ -6,23 +6,23 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.MainActivity
 import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.AppLocalization
 import com.alumniconnect.ai.core.theme.AlumniConnectTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * يختبر فرع الرسم البياني الذي يستخدمه إصدار release:
- * `AppNavHost` لا يسجّل مسار العرض عندما تكون `showDesignSystemShowcase=false`.
- *
- * القيمة الافتراضية في التطبيق مرتبطة مباشرة بـ `BuildConfig.DEBUG`، وبالتالي
- * تكون `false` في release. هذا الاختبار يعزل فرع التسجيل حتى يعمل ضمن CI الخاص بـ debug.
+ * يختبر إصدار Release الحقيقي، وليس مجرد تمرير `false` يدويًا إلى الرسم البياني.
+ * يتم تشغيله ضمن `connectedReleaseAndroidTest`؛ وفي Debug يتم تخطيه لأن هناك
+ * اختبارًا منفصلًا يثبت أن الوجهة موجودة في نسخة التطوير.
  */
 @RunWith(AndroidJUnit4::class)
 class ReleaseNavigationGraphInstrumentedTest {
@@ -43,10 +43,7 @@ class ReleaseNavigationGraphInstrumentedTest {
             activity.setContent {
                 AppLocalization(language = AppLanguage.ENGLISH) {
                     AlumniConnectTheme {
-                        AppNavHost(
-                            navController = navController,
-                            showDesignSystemShowcase = false
-                        )
+                        AppNavHost(navController = navController)
                     }
                 }
             }
@@ -60,7 +57,8 @@ class ReleaseNavigationGraphInstrumentedTest {
     }
 
     @Test
-    fun showcaseRouteIsNotRegisteredWhenTheVariantGuardIsDisabled() {
+    fun releaseBuildDoesNotRegisterTheDesignSystemShowcase() {
+        assumeFalse("This assertion must run against the actual Release variant", BuildConfig.DEBUG)
         var failure: Throwable? = null
 
         composeRule.runOnIdle {

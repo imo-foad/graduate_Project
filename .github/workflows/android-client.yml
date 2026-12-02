@@ -97,4 +97,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: cd android && ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          script: |
+            cd android
+            ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+            ./gradlew --no-daemon --stacktrace -PANDROID_TEST_BUILD_TYPE=release :app:connectedReleaseAndroidTest

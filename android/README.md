@@ -53,15 +53,18 @@ Everything CI runs:
   :app:lintRelease
 ```
 
-Instrumentation tests (`:app:connectedDebugAndroidTest`) require an emulator or device:
+Instrumentation tests require an emulator or device:
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest
+./gradlew -PANDROID_TEST_BUILD_TYPE=release :app:connectedReleaseAndroidTest
 ```
 
 They cover the real Android Keystore AES-GCM store, navigation (including argument passing and system
-back), the debug-only design system showcase and English/Arabic RTL/LTR switching. The Android Client CI
-workflow runs them on an Android 30 emulator in a separate job.
+back), original brand asset packaging, the debug-only design system showcase and English/Arabic RTL/LTR
+switching. CI runs the instrumentation suite against both Debug and Release on an Android 30 emulator.
+The Release test uses the runner-generated debug signing config solely for CI installation; it is not a
+production signing configuration or a distributable APK.
 
 ## Development-only design system showcase
 

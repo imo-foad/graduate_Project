@@ -217,13 +217,16 @@ export SUPABASE_ANON_KEY="YOUR_PUBLIC_ANON_KEY"
 ./gradlew :app:assembleRelease :app:lintRelease
 ```
 
-Instrumentation (`:app:connectedDebugAndroidTest`) needs an emulator/device. The Android Client CI
-workflow runs it on an Android 30 Google APIs x86_64 emulator (a separate CI job that keeps the existing
-build/unit-test/lint job unchanged). The build job also assembles and lints the release variant. Locally:
+Instrumentation needs an emulator/device. The Android Client CI workflow runs both
+`:app:connectedDebugAndroidTest` and `:app:connectedReleaseAndroidTest` on an Android 30 Google APIs
+x86_64 emulator. The Release instrumentation invocation selects `ANDROID_TEST_BUILD_TYPE=release` and
+uses the runner's temporary debug signing config only to install the non-debuggable test APK; this key
+is never used for a distributed build. The build job also assembles and lints the release variant. Locally:
 
 ```bash
 cd android
 ./gradlew :app:connectedDebugAndroidTest
+./gradlew -PANDROID_TEST_BUILD_TYPE=release :app:connectedReleaseAndroidTest
 ```
 
 Unit suites:

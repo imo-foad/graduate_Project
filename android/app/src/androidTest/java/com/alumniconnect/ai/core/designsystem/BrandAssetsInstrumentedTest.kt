@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.R
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,16 +16,21 @@ class BrandAssetsInstrumentedTest {
 
     @Test
     fun originalLogoAndCampusAssetsArePackagedAtTheirSourceDimensions() {
-        val logo = BitmapFactory.decodeResource(context.resources, R.drawable.alumni_connect_logo)
-        val campus = BitmapFactory.decodeResource(context.resources, R.drawable.alumni_connect_campus)
+        val logo = requireNotNull(
+            BitmapFactory.decodeResource(context.resources, R.drawable.alumni_connect_logo)
+        ) { "Original transparent logo resource must be packaged" }
+        val campus = requireNotNull(
+            BitmapFactory.decodeResource(context.resources, R.drawable.alumni_connect_campus)
+        ) { "Original campus photograph must be packaged" }
 
-        assertNotNull("Original transparent logo resource must be packaged", logo)
-        assertNotNull("Original campus photograph must be packaged", campus)
-        assertEquals(182, logo.width)
-        assertEquals(154, logo.height)
-        assertEquals(860, campus.width)
-        assertEquals(342, campus.height)
-        logo.recycle()
-        campus.recycle()
+        try {
+            assertEquals(182, logo.width)
+            assertEquals(154, logo.height)
+            assertEquals(860, campus.width)
+            assertEquals(342, campus.height)
+        } finally {
+            logo.recycle()
+            campus.recycle()
+        }
     }
 }

@@ -73,11 +73,21 @@ class DefaultAuthRepositoryTest {
             )
         }
 
-        assertEquals("exactly one refresh request is required", 1, refreshCalls)
-        assertNull("refresh grant must not inherit a user Authorization header", observedAuthorization)
-        assertEquals(ContentType.Application.Json.toString(), observedContentType)
-        assertEquals("/auth/v1/token", observedPath)
-        assertEquals("rotated-refresh", session.savedTokens?.refreshToken)
+        check(refreshCalls == 1) {
+            "Expected exactly one refresh request; observed=$refreshCalls, path=$observedPath"
+        }
+        check(observedAuthorization == null) {
+            "Refresh grant inherited an Authorization header unexpectedly"
+        }
+        check(observedContentType == ContentType.Application.Json.toString()) {
+            "Refresh request Content-Type mismatch: observed=$observedContentType"
+        }
+        check(observedPath == "/auth/v1/token") {
+            "Refresh endpoint path mismatch: observed=$observedPath"
+        }
+        check(session.savedTokens?.refreshToken == "rotated-refresh") {
+            "Rotated refresh token was not persisted in the fake session repository"
+        }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.alumniconnect.ai
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.core.localization.AppLanguage
@@ -24,8 +25,12 @@ class AlumniConnectLaunchTest {
     }
 
     @Test
-    fun launchShowsThePhaseOneSignInScreen() {
+    fun launchShowsTheApprovedSplashThenTheSignInScreen() {
+        composeRule.onNodeWithText("ALUMNI NETWORK").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Sign in").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
-        composeRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeRule.onNodeWithText("Create a new account").assertIsDisplayed()
     }
 }

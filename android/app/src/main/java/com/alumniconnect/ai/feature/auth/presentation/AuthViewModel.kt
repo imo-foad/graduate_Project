@@ -298,7 +298,7 @@ class AuthViewModel(
     fun logout() {
         viewModelScope.launch {
             update { copy(isLoading = true, error = null) }
-            when (authRepository.logout()) {
+            when (val result = authRepository.logout()) {
                 is AppResult.Success -> {
                     pendingRegistration = null
                     cooldownJob?.cancel()
@@ -307,7 +307,7 @@ class AuthViewModel(
                     mutableState.value = AuthUiState()
                 }
                 is AppResult.Failure -> update {
-                    copy(isLoading = false, error = mapError(it))
+                    copy(isLoading = false, error = mapError(result.error))
                 }
             }
         }

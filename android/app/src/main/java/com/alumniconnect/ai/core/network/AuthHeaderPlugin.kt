@@ -27,7 +27,7 @@ val AuthHeaderPlugin = createClientPlugin("AuthHeaderPlugin", ::AuthHeaderConfig
             request.headers.append(ApiHeaders.API_KEY, anonKey)
         }
 
-        val path = request.url.encodedPath.trimStart('/')
+        val path = request.url.build().encodedPath.trimStart('/')
         if (path == AUTH_TOKEN_PATH || path == REGISTRATION_PATH) return@onRequest
         if (!overrideAuthorization && request.headers[HttpHeaders.Authorization] != null) {
             return@onRequest

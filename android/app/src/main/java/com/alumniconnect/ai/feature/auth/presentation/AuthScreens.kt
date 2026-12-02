@@ -171,7 +171,7 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Image(
-                    painter = painterResource(R.drawable.met_logo),
+                    painter = painterResource(R.drawable.alumni_connect_logo),
                     contentDescription = stringResource(R.string.auth_institute_name),
                     modifier = Modifier
                         .padding(top = 2.dp)
@@ -285,7 +285,7 @@ fun LoginScreen(
                     )
             ) {
                 Image(
-                    painter = painterResource(R.drawable.institute_building),
+                    painter = painterResource(R.drawable.alumni_connect_campus),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -548,7 +548,7 @@ fun AuthenticatedPlaceholderScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.met_logo),
+                painter = painterResource(R.drawable.alumni_connect_logo),
                 contentDescription = stringResource(R.string.auth_institute_name),
                 modifier = Modifier.width(104.dp)
             )

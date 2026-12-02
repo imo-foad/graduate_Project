@@ -263,6 +263,7 @@ fun LoginScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val palette = LocalAppPalette.current
     val hasError = state.error != null || state.invalidField != null
+    val credentialsInvalid = state.error == AuthUiError.InvalidCredentials
 
     AuthScrollScreen {
         Spacer(Modifier.height(4.dp))
@@ -305,7 +306,7 @@ fun LoginScreen(
                 keyboardType = KeyboardType.Email
             ),
             textDirection = TextDirection.Ltr,
-            errorMessage = if (state.invalidField == AuthField.Identifier) {
+            errorMessage = if (credentialsInvalid || state.invalidField == AuthField.Identifier) {
                 stringResource(R.string.auth_field_invalid)
             } else null
         )
@@ -336,7 +337,7 @@ fun LoginScreen(
                 PasswordVisualTransformation()
             },
             textDirection = TextDirection.Ltr,
-            errorMessage = if (state.invalidField == AuthField.Password) {
+            errorMessage = if (credentialsInvalid || state.invalidField == AuthField.Password) {
                 stringResource(R.string.auth_field_invalid)
             } else null,
             trailingIcon = {
@@ -377,49 +378,73 @@ fun LoginScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = palette.lineSubtle
+        if (!hasError) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = palette.lineSubtle
+                )
+                Text(
+                    text = "OR",
+                    style = AppTextStyles.eyebrow.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.14.em,
+                        textDirection = TextDirection.Ltr
+                    ),
+                    color = palette.inkQuaternary,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = palette.lineSubtle
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            AppButton(
+                text = stringResource(R.string.auth_create_account_link),
+                onClick = onCreateAccount,
+                modifier = Modifier.fillMaxWidth(),
+                variant = AppButtonVariant.Secondary,
+                enabled = !state.isLoading,
+                fillMaxWidth = true
             )
+
+            Spacer(Modifier.height(16.dp))
             Text(
-                text = "OR",
-                style = AppTextStyles.eyebrow.copy(
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.14.em,
-                    textDirection = TextDirection.Ltr
-                ),
-                color = palette.inkQuaternary,
-                modifier = Modifier.padding(horizontal = 12.dp)
+                text = stringResource(R.string.auth_login_audience),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                color = palette.inkTertiary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = palette.lineSubtle
-            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.auth_no_account),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkTertiary
+                )
+                Text(
+                    text = stringResource(R.string.auth_create_account_link),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clickable(enabled = !state.isLoading, onClick = onCreateAccount)
+                        .padding(start = 4.dp)
+                )
+            }
         }
-
-        Spacer(Modifier.height(14.dp))
-        AppButton(
-            text = stringResource(R.string.auth_create_account_link),
-            onClick = onCreateAccount,
-            modifier = Modifier.fillMaxWidth(),
-            variant = AppButtonVariant.Secondary,
-            enabled = !state.isLoading,
-            fillMaxWidth = true
-        )
-
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.auth_login_audience),
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-            color = palette.inkTertiary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
 
         state.notice?.let {
             Spacer(Modifier.height(12.dp))

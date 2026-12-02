@@ -78,4 +78,5 @@
     <string name="showcase_direction_english">English — LTR</string>
     <string name="showcase_direction_start">Start</string>
     <string name="showcase_direction_end">End</string>
+    <string name="auth_notice_account_already_confirmed">This account's email is already confirmed. Sign in with the password used for that account.</string>
 </resources>

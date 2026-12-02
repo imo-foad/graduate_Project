@@ -78,4 +78,5 @@
     <string name="showcase_direction_english">الإنجليزية — LTR</string>
     <string name="showcase_direction_start">البداية</string>
     <string name="showcase_direction_end">النهاية</string>
+    <string name="auth_notice_account_already_confirmed">البريد الإلكتروني لهذا الحساب مؤكَّد بالفعل. سجّل الدخول باستخدام كلمة مرور الحساب.</string>
 </resources>

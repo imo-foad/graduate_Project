@@ -49,7 +49,6 @@ class DefaultOpportunitiesRepository(
         api.get<List<CvDocumentDto>>("rest/v1/cv_documents") {
             url.parameters.append("select", "id,file_type,size_bytes,uploaded_at,parse_status,is_active")
             url.parameters.append("is_active", "eq.true")
-            url.parameters.append("parse_status", "eq.DONE")
             url.parameters.append("order", "uploaded_at.desc")
             url.parameters.append("limit", "20")
         }.map { rows -> rows.filter(CvDocumentDto::isActive).map(CvDocumentDto::toDomain) }

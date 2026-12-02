@@ -48,7 +48,7 @@
     <string name="application_cv_title">السيرة الذاتية</string>
     <string name="application_cv_required">هذه الفرصة تتطلب سيرة ذاتية نشطة.</string>
     <string name="application_cv_optional">السيرة الذاتية اختيارية ما لم تشترطها الفرصة صراحةً.</string>
-    <string name="application_no_active_cv">لا توجد سيرة ذاتية نشطة تم تحليلها بنجاح.</string>
+    <string name="application_no_active_cv">لا توجد سيرة ذاتية نشطة.</string>
     <string name="application_without_cv">المتابعة دون سيرة ذاتية</string>
     <string name="application_cv_uploaded">تاريخ الرفع %1$s</string>
     <string name="application_cv_phase4_note">رفع وإدارة السيرة الذاتية ضمن المرحلة الرابعة. أضف سيرة نشطة هناك ثم ارجع للتقديم.</string>

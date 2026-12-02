@@ -48,7 +48,7 @@
     <string name="application_cv_title">CV document</string>
     <string name="application_cv_required">An active CV is required for this opportunity.</string>
     <string name="application_cv_optional">A CV is optional unless this opportunity explicitly requires one.</string>
-    <string name="application_no_active_cv">No active, successfully parsed CV is available.</string>
+    <string name="application_no_active_cv">No active CV document is available.</string>
     <string name="application_without_cv">Continue without a CV</string>
     <string name="application_cv_uploaded">Uploaded %1$s</string>
     <string name="application_cv_phase4_note">CV upload and management are part of Phase 4. Add an active CV there, then return to apply.</string>

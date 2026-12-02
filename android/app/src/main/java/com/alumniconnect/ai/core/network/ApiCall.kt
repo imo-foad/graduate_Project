@@ -7,13 +7,13 @@ import com.alumniconnect.ai.core.common.error.HttpStatusMapper
 import com.alumniconnect.ai.data.dto.parseApiErrorBody
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.contentType
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.client.request.contentType
 import io.ktor.http.ContentType
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -80,7 +80,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.post(path) { contentType(ContentType.Application.Json); setBody(body); configure() } },
+        request = {
+            httpClient.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 
@@ -90,7 +96,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.put(path) { contentType(ContentType.Application.Json); setBody(body); configure() } },
+        request = {
+            httpClient.put(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 
@@ -100,7 +112,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.patch(path) { contentType(ContentType.Application.Json); setBody(body); configure() } },
+        request = {
+            httpClient.patch(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 

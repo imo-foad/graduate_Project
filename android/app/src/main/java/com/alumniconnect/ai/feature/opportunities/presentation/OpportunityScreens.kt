@@ -162,6 +162,12 @@ fun OpportunitiesListScreen(
             style = MaterialTheme.typography.labelMedium,
             color = palette.inkTertiary
         )
+        if (state.error != null && state.opportunities.isNotEmpty()) {
+            AppErrorView(
+                error = state.error ?: AppError.Unknown,
+                onRetry = viewModel::clearError
+            )
+        }
         when {
             state.loading && state.opportunities.isEmpty() -> AppLoadingIndicator(
                 modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
@@ -336,8 +342,14 @@ fun OpportunityDetailScreen(
                 Modifier.fillMaxWidth().padding(top = 40.dp),
                 size = 30.dp
             )
-            state.error != null -> AppErrorView(state.error ?: AppError.Unknown, onRetry = { viewModel.loadOpportunity(opportunityId) })
+            opportunity == null && state.error != null -> AppErrorView(
+                state.error ?: AppError.Unknown,
+                onRetry = { viewModel.loadOpportunity(opportunityId) }
+            )
             opportunity != null -> {
+                state.error?.let { error ->
+                    AppErrorView(error, onRetry = { viewModel.clearError() })
+                }
                 Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
                         .padding(horizontal = AppSpacing.screenGutter, vertical = AppSpacing.md),
@@ -426,7 +438,11 @@ fun OpportunityDetailScreen(
                             text = appString(R.string.training_register),
                             onClick = { viewModel.registerForTraining(opportunity.id) },
                             modifier = Modifier.weight(1f),
-                            enabled = opportunity.status == "ACTIVE" && !state.registering
+                            enabled = opportunity.status == "ACTIVE" &&
+                                !state.registering &&
+                                state.lastRegistration?.let {
+                                    it.opportunityId != opportunity.id || it.status == "CANCELLED"
+                                } != false
                         )
                     } else {
                         AppButton(

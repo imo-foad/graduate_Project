@@ -1,6 +1,7 @@
 package com.alumniconnect.ai.feature.auth.presentation
 
-import androidx.activity.compose.setContent
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.runtime.Composable
 import com.alumniconnect.ai.MainActivity
 import androidx.compose.runtime.SideEffect
@@ -9,6 +10,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,7 +54,7 @@ class AuthScreensTest {
         }
 
         composeRule.onNodeWithText("تسجيل الدخول").assertIsDisplayed()
-        composeRule.onNodeWithText("كلمة المرور").assertIsDisplayed()
+        composeRule.onAllNodesWithText("كلمة المرور").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("إنشاء حساب جديد").assertIsDisplayed()
     }
 
@@ -138,8 +140,12 @@ class AuthScreensTest {
 
     private fun setAuthContent(content: @Composable () -> Unit) {
         composeRule.runOnUiThread {
-            composeRule.activity.setContent(content = content)
+            val contentRoot = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+            val composeView = contentRoot.getChildAt(0) as? ComposeView
+                ?: error("MainActivity must host its ComposeView in android.R.id.content")
+            composeView.setContent(content)
         }
+        composeRule.waitForIdle()
     }
 
     private class FakeAuthRepository : AuthRepository {

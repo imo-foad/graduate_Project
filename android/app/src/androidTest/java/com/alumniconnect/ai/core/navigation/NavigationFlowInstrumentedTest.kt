@@ -3,6 +3,7 @@ package com.alumniconnect.ai.core.navigation
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,6 +28,12 @@ class NavigationFlowInstrumentedTest {
     private val application: AlumniConnectApplication
         get() = ApplicationProvider.getApplicationContext()
 
+    private fun awaitSignInScreen() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Sign in").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Before
     fun resetLanguageToEnglish() {
         application.container.languagePreferences.setLanguage(AppLanguage.ENGLISH)
@@ -35,11 +42,13 @@ class NavigationFlowInstrumentedTest {
 
     @Test
     fun launchStartsOnTheSignInScreen() {
+        awaitSignInScreen()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
     fun openingRegistrationAndNavigatingBackRestoresSignIn() {
+        awaitSignInScreen()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
         composeRule.onNodeWithText("Create a new account").performClick()
         composeRule.waitForIdle()
@@ -52,6 +61,7 @@ class NavigationFlowInstrumentedTest {
 
     @Test
     fun systemBackReturnsFromRegistrationToSignIn() {
+        awaitSignInScreen()
         composeRule.onNodeWithText("Create a new account").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()

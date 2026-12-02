@@ -34,10 +34,12 @@ class DefaultAuthRepositoryTest {
         var refreshCalls = 0
         var observedAuthorization: String? = null
         var observedContentType: String? = null
+        var observedPath: String? = null
         val engine = MockEngine { request ->
             refreshCalls += 1
             observedAuthorization = request.headers[HttpHeaders.Authorization]
             observedContentType = request.headers[HttpHeaders.ContentType]
+            observedPath = request.url.encodedPath
             respond(
                 """
                 {
@@ -57,11 +59,24 @@ class DefaultAuthRepositoryTest {
         val first = async { repository.currentAccessToken() }
         val second = async { repository.currentAccessToken() }
 
-        assertEquals("rotated-access", first.await())
-        assertEquals("rotated-access", second.await())
-        assertEquals(1, refreshCalls)
-        assertNull(observedAuthorization)
+        val firstToken = first.await()
+        val secondToken = second.await()
+        if (firstToken != "rotated-access" || secondToken != "rotated-access") {
+            val recovery = repository.restoreSession()
+            throw AssertionError(
+                "Concurrent token refresh returned no usable access token. " +
+                    "firstPresent=${firstToken != null}, secondPresent=${secondToken != null}, " +
+                    "refreshCalls=$refreshCalls, path=$observedPath, " +
+                    "contentType=$observedContentType, authorizationPresent=${observedAuthorization != null}, " +
+                    "savedPairPresent=${session.savedTokens != null}, " +
+                    "sessionState=${session.state.value::class.simpleName}, recovery=$recovery"
+            )
+        }
+
+        assertEquals("exactly one refresh request is required", 1, refreshCalls)
+        assertNull("refresh grant must not inherit a user Authorization header", observedAuthorization)
         assertEquals(ContentType.Application.Json.toString(), observedContentType)
+        assertEquals("/auth/v1/token", observedPath)
         assertEquals("rotated-refresh", session.savedTokens?.refreshToken)
     }
 

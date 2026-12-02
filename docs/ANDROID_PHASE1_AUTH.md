@@ -8,25 +8,13 @@ The Phase 0 foundation is merged into `main`. Phase 1 is a separate feature bran
 
 ## HTML source and visual contract
 
-The Compose screens were built from the supplied Alumni Connect AI HTML mock-up (screens 1–4: Start, Login, Create Account, Check Your Email), including the embedded assets.
+The visual source of truth is the supplied, latest `Alumni_Connect_AI_redesign.html` file (57 screens in total). Phase 1 implements only its authentication sequence: screen 01 Splash, screens 02–03 Login default/error, screen 04 Create Account, and screens 05–06 Email Pending/Confirmed. The remaining product screens remain design references for their later phases; they are not replaced with invented layouts here.
 
-| Token | Value |
-| --- | --- |
-| Navy | `#12275C` |
-| Gold | `#F2B51F` |
-| Main canvas | `#FAFBFD` |
-| Outer canvas | `#FAF9F5` |
-| Info background | `#E6ECF8` |
-| Info foreground | `#2A3A6A` |
-| Field border | `#D5DBE8` |
-| Secondary label | `#6B7590` |
-| Placeholder | `#9AA3B8` |
-| Frame border | `#CFD5E3` |
-| Error | `#E5472B` |
+The HTML uses the same institutional identity already extracted into Phase 0. The Android UI therefore consumes `AlumniLightPalette`, `AlumniConnectTheme`, `AppFontFamily`, and the shared `AppButton`, `AppTextField`, `AppCard`, `AppTopBar`, and `AppStatusChip` components. No parallel Navy/Gold palette, Cairo fallback, or local type scale is created. Exact colour values and typography tokens remain governed by [`ANDROID_DESIGN_SYSTEM.md`](ANDROID_DESIGN_SYSTEM.md).
 
-The HTML artboard is 340 × 700 CSS pixels. The Compose frame uses the matching 340 × 700 dp artboard and scrolls vertically on smaller screens. Login uses a 48 dp navy top bar, 26 dp wave section, 104 dp logo, 44 dp rounded inputs, 46 dp primary action, and 112 dp lower building photo. Registration and confirmation use a 78 dp header, the gold-edged wave, and the smaller 40 dp field treatment. Cairo variable TTF is bundled with the SIL Open Font License 1.1. IBM Plex Sans Arabic from the Phase 0 design system is the fallback family. The institution logo and campus photo are reused from the Phase 0 drawable resources; their content matches the HTML-embedded logo and building images byte-for-byte.
+The HTML's 375 × 812 px phone is a visual reference artboard, not an Android runtime size. Compose uses available width, a 520 dp maximum content width on wide screens, scrollable content, and `imePadding()` for keyboard insets. Forms keep their submit action accessible while the keyboard is visible; no screen is constrained to a fixed 340 × 700 dp frame. RTL/LTR follows `AppLocalization`; email, phone, password, and synthetic identity values use LTR text direction inside the shared input component.
 
-The page direction follows the selected app language. Email, phone, password, and synthetic demo-code inputs are explicitly LTR even when the surrounding screen is RTL.
+The original logo and campus image continue to use the Phase 0 `drawable-nodpi` resources extracted byte-for-byte from the approved HTML. The Splash reproduces the source's ink background, blue glow, muted campus image, circular brand plate, Naskh institution name, mono captions, and progress rule without replacing the source assets.
 
 ## Architecture
 

@@ -48,7 +48,9 @@ Everything CI runs:
 ./gradlew --no-daemon --stacktrace \
   :app:assembleDebug \
   :app:testDebugUnitTest \
-  :app:lintDebug
+  :app:lintDebug \
+  :app:assembleRelease \
+  :app:lintRelease
 ```
 
 Instrumentation tests (`:app:connectedDebugAndroidTest`) require an emulator or device:

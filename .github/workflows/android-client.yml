@@ -55,7 +55,6 @@ jobs:
           :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleRelease
-          :app:testReleaseUnitTest
           :app:lintRelease
 
   instrumentation:

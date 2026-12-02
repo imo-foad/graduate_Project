@@ -214,7 +214,7 @@ export SUPABASE_URL="https://YOUR_PROJECT.supabase.co"
 export SUPABASE_ANON_KEY="YOUR_PUBLIC_ANON_KEY"
 
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-./gradlew :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+./gradlew :app:assembleRelease :app:lintRelease
 ```
 
 Instrumentation (`:app:connectedDebugAndroidTest`) needs an emulator/device. The Android Client CI

@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
  * ليه مش `createAndroidComposeRule<MainActivity>` بس؟ لأن اختبار تمرير الوسائط
  * والتوجيه لمسار تفاصيل الفرصة محتاج تحكّماً مباشراً في الـ NavController.
  * الاختبار هنا بيستخدم الرسم البياني الحقيقي [AppNavHost]، وبيتحقق من مسار البداية
- * ومن إمكانية فتح شاشة العرض التقني في نسخة debug.
+ * ومن تسجيل شاشة العرض التقني في Debug وغيابها في Release.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationGraphInstrumentedTest {
@@ -109,7 +109,7 @@ class NavigationGraphInstrumentedTest {
     }
 
     @Test
-    fun debugBuildKeepsTheShowcaseOutOfThePrimaryStartDestination() {
+    fun showcaseIsNotThePrimaryStartDestinationInEitherVariant() {
         composeRule.onNodeWithText("Feed").assertIsDisplayed()
 
         composeRule.runOnIdle {

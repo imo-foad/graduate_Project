@@ -215,8 +215,8 @@ fun StartupScreen() {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 30.dp, vertical = 30.dp)
         ) {
             Row(
@@ -503,8 +503,8 @@ fun RegistrationScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
@@ -600,8 +600,8 @@ fun RegistrationScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
                     AppButton(
@@ -675,8 +675,8 @@ fun EmailConfirmationScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 20.dp)
@@ -987,8 +987,8 @@ private fun AuthScrollScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .imePadding()

@@ -44,6 +44,7 @@ data class OpportunitiesUiState(
     val applicationHistory: List<ApplicationStatusEvent> = emptyList(),
     val registrations: List<TrainingRegistration> = emptyList(),
     val registrationHistory: List<RegistrationStatusEvent> = emptyList(),
+    val activityOpportunities: List<Opportunity> = emptyList(),
     val savedOpportunities: List<Opportunity> = emptyList(),
     val withdrawingApplicationId: String? = null,
     val cancellingRegistrationId: String? = null
@@ -99,11 +100,7 @@ class OpportunitiesViewModel(
         val offset = if (reset) 0 else snapshot.nextOffset
         catalogueJob = viewModelScope.launch {
             mutableState.update {
-                it.copy(
-                    loading = reset,
-                    loadingMore = !reset,
-                    error = null
-                )
+                it.copy(loading = reset, loadingMore = !reset, error = null)
             }
             when (val result = repository.getOpportunities(
                 OpportunityFilter(snapshot.filterType, snapshot.query, snapshot.sort),
@@ -282,6 +279,7 @@ class OpportunitiesViewModel(
                     applicationHistory = result.applicationHistory.valueOrNull().orEmpty(),
                     registrations = registrationRows,
                     registrationHistory = result.registrationHistory.valueOrNull().orEmpty(),
+                    activityOpportunities = opportunityRows,
                     savedOpportunities = opportunityRows.filter { row ->
                         savedRows.any { saved -> saved.opportunityId == row.id }
                     },

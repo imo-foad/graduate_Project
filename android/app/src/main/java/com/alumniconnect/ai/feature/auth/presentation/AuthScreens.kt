@@ -995,9 +995,11 @@ fun EmailConfirmedScreen(
                             text = maskedEmail.ifBlank {
                                 stringResource(R.string.auth_confirmation_email_fallback)
                             },
-                            style = AppTextStyles.mono.copy(fontSize = 11.sp),
-                            color = palette.ink,
-                            textDirection = TextDirection.Ltr
+                            style = AppTextStyles.mono.copy(
+                                fontSize = 11.sp,
+                                textDirection = TextDirection.Ltr
+                            ),
+                            color = palette.ink
                         )
                         Text(
                             text = stringResource(R.string.auth_confirmation_success_email_status),

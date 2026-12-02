@@ -54,6 +54,9 @@ jobs:
           :app:assembleDebug
           :app:testDebugUnitTest
           :app:lintDebug
+          :app:assembleRelease
+          :app:testReleaseUnitTest
+          :app:lintRelease
 
   instrumentation:
     name: Android instrumentation tests (emulator)

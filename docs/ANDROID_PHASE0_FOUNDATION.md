@@ -20,7 +20,7 @@ authentication request, no backend change. Visual tokens are documented separate
 | Tests | `SupabaseConfigTest` (JVM), `AlumniConnectLaunchTest` (instrumentation) | Kept; new JVM suites added |
 | Backend docs | `docs/openapi.yaml`, `docs/ANDROID_INTEGRATION.md`, `docs/PRODUCT_DECISIONS.md` | Read, not modified |
 | Design source | `Alumni_Connect_AI_redesign.html` (attachment, not in the repository) | Read in full; tokens extracted (§8, design-system doc) |
-| Assets | No logo/icon files in the repository or the design (inline SVG + base64 data URIs) | No logo recreated; see design-system §10 |
+| Assets | Logo and campus image embedded as base64 data URIs; other icons inline SVG | Original PNG/JPEG bytes extracted into `drawable-nodpi`; only required back-arrow SVG implemented as a vector |
 
 Compatibility problems found: none that required a dependency change. The only additions are two
 **test-only** libraries (`kotlinx-coroutines-test`, `ktor-client-mock`) at versions compatible with
@@ -213,14 +213,13 @@ cd android
 export SUPABASE_URL="https://YOUR_PROJECT.supabase.co"
 export SUPABASE_ANON_KEY="YOUR_PUBLIC_ANON_KEY"
 
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest
-./gradlew :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
 ```
 
 Instrumentation (`:app:connectedDebugAndroidTest`) needs an emulator/device. The Android Client CI
 workflow runs it on an Android 30 Google APIs x86_64 emulator (a separate CI job that keeps the existing
-build/unit-test/lint job unchanged). Locally:
+build/unit-test/lint job unchanged). The build job also assembles and lints the release variant. Locally:
 
 ```bash
 cd android
@@ -260,5 +259,5 @@ Unit suites:
 
 Authentication screens and calls, registration, email confirmation, OTP, refresh, logout UI, graduate
 profiles, career history, opportunities, applications, CV upload/parsing, AI recommendations,
-notifications UI and the social feed. Backend code, migrations, OpenAPI and CI workflows were not
-modified.
+notifications UI and the social feed. Backend code, migrations, OpenAPI and backend CI workflows were
+not modified; the Android Client CI workflow is defined in `.github/workflows/android-client.yml`.

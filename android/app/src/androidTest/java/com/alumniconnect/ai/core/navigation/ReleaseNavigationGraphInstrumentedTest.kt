@@ -18,12 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * يثبت إن مسار شاشة العرض التقني مش موجود أصلاً لما حارس الإصدار مقفول.
+ * يختبر فرع الرسم البياني الذي يستخدمه إصدار release:
+ * `AppNavHost` لا يسجّل مسار العرض عندما تكون `showDesignSystemShowcase=false`.
  *
- * ليه الاختبار ده موجود في debug؟ لأن اختبار الـ release محتاج بناء release موقّع
- * ومحاكي، والاختبار ده بيثبت نفس شرط الحارس (`showDesignSystemShowcase = false`)
- * اللي بيوصل من `BuildConfig.DEBUG` في الإنتاج. لو سجّلناه في release كان هيثبت
- * نفس السلوك بلا أي فرق.
+ * القيمة الافتراضية في التطبيق مرتبطة مباشرة بـ `BuildConfig.DEBUG`، وبالتالي
+ * تكون `false` في release. هذا الاختبار يعزل فرع التسجيل حتى يعمل ضمن CI الخاص بـ debug.
  */
 @RunWith(AndroidJUnit4::class)
 class ReleaseNavigationGraphInstrumentedTest {

@@ -11,11 +11,12 @@ redesign: no colour, font, radius or size below was invented for the Android cli
 | Approved UI redesign (single-page specification) | `Alumni_Connect_AI_redesign.html` — supplied as the design attachment for this phase; **not committed to the repository** | CSS custom properties, typography scale, component geometry, component variants, layout rules, screen compositions |
 | Android client (this repository) | `android/app/src/main` | Compose implementation of the extracted tokens |
 
-Inspection method: the document's `<style>` block and its documented screen sections were inspected
-(the embedded font and image data URIs were identified but not decoded). Its `<style>` block declares a single `:root` token
-block (`ALUMNI CONNECT — DESIGN SYSTEM / Institutional editorial: ink · bone · brass`), followed by
-component rules (`.btn`, `.card`, `.inp`, `.st`, `.bar`, `.tabbar`, …) that were inspected across
-the gallery and phone-screen sections, not just the first screen.
+Inspection method: the document's `<style>` block, documented screen sections, inline SVG symbols
+and embedded raster data URIs were inspected. The original PNG logo and JPEG campus image were decoded
+and copied byte-for-byte into Android's `drawable-nodpi` resources (see §10). Its `<style>` block
+declares a single `:root` token block (`ALUMNI CONNECT — DESIGN SYSTEM / Institutional editorial:
+ink · bone · brass`), followed by component rules (`.btn`, `.card`, `.inp`, `.st`, `.bar`,
+`.tabbar`, …) inspected across the gallery and phone-screen sections, not just the first screen.
 
 Notable properties of the source:
 
@@ -24,8 +25,10 @@ Notable properties of the source:
   the **same font families and weights** were obtained from their official repositories as TTF and
   bundled in `res/font` (see §3). The embedded data URIs are still the authority for *which* family
   and weight each token uses.
-- Icons are **inline SVG** inside the markup (`.i` = 22 px, stroke 1.6, round caps) rather than
-  separate asset files. No separate icon or logo file is available to copy.
+- Icons are **inline SVG** inside the markup (`.i` = 22 px, stroke 1.6, round caps); only the
+  required back arrow is implemented as a separate vector drawable in Phase 0.
+- The logo and campus photograph are embedded as raster data URIs, not external files. Their original
+  bytes were extracted without redrawing, resizing, cropping, recolouring or recompression.
 - No `prefers-color-scheme`, `@media (prefers-color-scheme: dark)` or alternative theme block exists
   in the source: **only a light theme is specified** (§8).
 - No spacing custom properties exist; spacing is expressed as literal values inside component rules,
@@ -239,9 +242,17 @@ The approved design specifies **light only**. Therefore:
   direction-aware back arrow (`res/drawable/ic_arrow_back.xml`), because it is required by the shared
   top bar. Future features should add each remaining icon as a vector drawable traced from the
   approved SVG paths rather than substituting an icon pack.
-- The design's splash/logo plate references an embedded image; the repository contains **no logo
-  asset file**, and creating one was explicitly out of scope. The app therefore shows no logo yet.
-  No logo was redrawn, recoloured or replaced.
+- The two embedded brand images have been extracted byte-for-byte from the approved HTML and added to
+  `android/app/src/main/res/drawable-nodpi/`:
+
+  | Resource | Original format | Original dimensions | SHA-256 |
+  | --- | --- | --- | --- |
+  | `alumni_connect_logo.png` | PNG / RGBA | 182 × 154 px | `de0406a11cc9d6bbd0b7b34417bb0e8f896017ac3f8df75b2fc3b79e526f5550` |
+  | `alumni_connect_campus.jpg` | JPEG / RGB | 860 × 342 px | `2cd52c82c0a4ee0e623018b4d493859a812c254d0f9787f650270ba02bf1c139` |
+
+  The resources preserve the source bytes and can be referenced as
+  `R.drawable.alumni_connect_logo` and `R.drawable.alumni_connect_campus`. Phase 0 does not create
+  a splash or product screen, so it packages the source assets without introducing an unapproved UI.
 
 ## 11. Uncertain or missing specifications
 
@@ -251,7 +262,7 @@ The approved design specifies **light only**. Therefore:
 | Elevation values | CSS shadows are layered; Compose tokens are documented approximations. |
 | Spacing scale names | Derived from literals; the source has no spacing variables. |
 | Icon set | Only inline SVG exists; not extracted as files. |
-| Logo asset | Not available in the repository; not recreated. |
+| Logo asset | Original embedded PNG extracted byte-for-byte into `drawable-nodpi`; no Phase 0 splash/product screen added. |
 | Noto Naskh Arabic weights other than 700 | Not referenced by the design; only Bold is bundled. |
 | Focus ring / press states | `.inp.on` defines focus; press/ripple states are not specified, so Material ripple is kept. |
 | Screen-level layout measurements (phone frame 375×812) | Presentation artefact of the HTML gallery, not an app token. |

@@ -71,7 +71,7 @@ class EncryptedTokenStore(
             if (failure == null) failure = e
         }
 
-        if (failure != null) throw failure!!
+        failure?.let { throw it }
     }
 
     private companion object {

@@ -13,7 +13,7 @@ import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.AppLocalization
 import com.alumniconnect.ai.core.theme.AlumniConnectTheme
 import org.junit.After
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +24,8 @@ import org.junit.runner.RunWith
  *
  * ليه مش `createAndroidComposeRule<MainActivity>` بس؟ لأن اختبار تمرير الوسائط
  * والتوجيه لمسار تفاصيل الفرصة محتاج تحكّماً مباشراً في الـ NavController.
- * الاختبار هنا بيستخدم الرسم البياني الحقيقي [AppNavHost]، والحارس الافتراضي
- * `BuildConfig.DEBUG`، فبيثبت إن شاشة العرض التقني مسجّلة في debug.
+ * الاختبار هنا بيستخدم الرسم البياني الحقيقي [AppNavHost]، وبيتحقق من مسار البداية
+ * ومن إمكانية فتح شاشة العرض التقني في نسخة debug.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationGraphInstrumentedTest {
@@ -98,12 +98,11 @@ class NavigationGraphInstrumentedTest {
     }
 
     @Test
-    fun debugBuildKeepsTheShowcaseOffThePrimaryFlow() {
-        val error = runCatching {
-            navController.navigate(AppRoutes.OPPORTUNITY_DETAILS_PATTERN)
-        }.exceptionOrNull()
+    fun debugBuildKeepsTheShowcaseOutOfThePrimaryStartDestination() {
+        composeRule.onNodeWithText("Feed").assertIsDisplayed()
 
-        // نمط الوسيط مش وجهة قابلة للانتقال مباشرة بلا معرّف.
-        assertTrue(error != null)
+        composeRule.runOnIdle {
+            assertEquals(AppRoutes.FEED, navController.currentDestination?.route)
+        }
     }
 }

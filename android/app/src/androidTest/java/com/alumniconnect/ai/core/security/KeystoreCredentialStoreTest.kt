@@ -73,7 +73,8 @@ class KeystoreCredentialStoreTest {
         val key: SecretKey = entry.secretKey
 
         assertEquals("AES", key.algorithm)
-        assertEquals("AES", key.format)
+        assertNull("Android Keystore secret keys must not be exportable", key.format)
+        assertNull("Android Keystore secret keys must not expose encoded key bytes", key.encoded)
     }
 
     @Test

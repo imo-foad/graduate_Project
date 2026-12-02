@@ -101,3 +101,14 @@ authorization bypass; backend RLS and authenticated JWTs remain authoritative.
 
 IBM Plex Sans Arabic, IBM Plex Mono (SIL OFL 1.1) and Noto Naskh Arabic (SIL OFL 1.1) are bundled in
 `app/src/main/res/font`. Licence texts are in [`licenses/`](licenses).
+
+## Original brand image resources
+
+The original embedded images from the approved UI HTML are preserved byte-for-byte in
+`app/src/main/res/drawable-nodpi/`:
+
+- `alumni_connect_logo.png` — 182 × 154 px, RGBA.
+- `alumni_connect_campus.jpg` — 860 × 342 px, RGB.
+
+Use `R.drawable.alumni_connect_logo` and `R.drawable.alumni_connect_campus` from Compose screens.
+They are assets only; Phase 0 does not add a splash or product screen.

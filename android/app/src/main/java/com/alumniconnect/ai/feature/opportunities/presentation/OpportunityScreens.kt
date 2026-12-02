@@ -23,7 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -605,7 +605,7 @@ fun MyActivityScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         AppTopBar(title = appString(R.string.opportunities_my_activity), onBack = onBack, showDivider = true)
-        TabRow(selectedTabIndex = selectedTab.ordinal) {
+        PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
             Tab(
                 selected = selectedTab == ActivityTab.APPLICATIONS,
                 onClick = { selectedTab = ActivityTab.APPLICATIONS },

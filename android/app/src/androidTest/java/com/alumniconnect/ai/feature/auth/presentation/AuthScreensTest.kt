@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.core.common.AppClock
@@ -127,7 +128,9 @@ class AuthScreensTest {
         }
 
         composeRule.onNodeWithText("Check your email").assertIsDisplayed()
-        composeRule.onNodeWithText("Resend confirmation email").assertIsDisplayed()
+        composeRule.onNodeWithText("Resend confirmation email")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     private class FakeAuthRepository : AuthRepository {

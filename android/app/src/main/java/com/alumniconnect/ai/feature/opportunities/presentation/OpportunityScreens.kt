@@ -543,7 +543,7 @@ fun ApplyForOpportunityScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        cv.fileType.uppercase(LocalLocale.current.platformLocale) + " · " + (cv.sizeBytes / 1024) + " KB",
+                                        cv.fileType.uppercase(Locale.ROOT) + " · " + (cv.sizeBytes / 1024) + " KB",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(

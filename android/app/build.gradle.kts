@@ -20,7 +20,17 @@ val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY")
     .orElse(providers.environmentVariable("SUPABASE_ANON_KEY"))
     .getOrElse("")
 
+// Instrumentation normally targets Debug. CI can select Release to verify that
+// BuildConfig.DEBUG actually removes development-only navigation destinations.
+val androidTestBuildType = providers.gradleProperty("ANDROID_TEST_BUILD_TYPE")
+    .orElse("debug")
+    .get()
+require(androidTestBuildType in setOf("debug", "release")) {
+    "ANDROID_TEST_BUILD_TYPE must be either 'debug' or 'release'"
+}
+
 android {
+    testBuildType = androidTestBuildType
     namespace = "com.alumniconnect.ai"
 
     compileSdk {
@@ -42,9 +52,27 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", supabaseAnonKey.asBuildConfigString())
     }
 
+    buildTypes {
+        getByName("release") {
+            // A CI-only signing config is required to install the non-debuggable
+            // Release APK for instrumentation. It is never used for distribution.
+            if (androidTestBuildType == "release") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // التطبيق بيغيّر اللغة وقت التشغيل، فلازم نمنع تقسيم الحزمة حسب اللغة،
+    // وإلا موارد العربية ممكن ما تكونش موجودة على جهاز المستخدم.
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     compileOptions {
@@ -82,10 +110,13 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.mock)
 
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.navigation.testing)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

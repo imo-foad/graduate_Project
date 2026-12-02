@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ألومني كونكت AI</string>
+
+    <!-- عناصر التنقل (مؤقتة في المرحلة صفر) -->
+    <string name="nav_feed">المجتمع</string>
+    <string name="nav_bookmarks">المحفوظات</string>
+    <string name="nav_opportunities">الفرص</string>
+    <string name="nav_profile">الملف الشخصي</string>
+    <string name="nav_company">الشركة</string>
+    <string name="nav_notifications">الإشعارات</string>
+    <string name="nav_admin">الإدارة</string>
+    <string name="nav_sign_in">تسجيل الدخول</string>
+    <string name="nav_register">إنشاء حساب</string>
+    <string name="nav_email_confirmation">تأكيد البريد الإلكتروني</string>
+    <string name="nav_opportunity_details">تفاصيل الفرصة</string>
+
+    <!-- محتوى المرحلة صفر -->
+    <string name="foundation_placeholder_message">هذه الشاشة عنصر تنقّل مؤقت في أساس التطبيق. شاشات المنتج تأتي في المراحل التالية.</string>
+    <string name="foundation_open_opportunities">افتح شاشة الفرص المؤقتة</string>
+
+    <!-- إجراءات مشتركة -->
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_back">رجوع</string>
+
+    <!-- رسائل الأخطاء الموجّهة للمستخدم -->
+    <string name="error_title">حدث خطأ</string>
+    <string name="error_no_internet">لا يوجد اتصال بالإنترنت. تحقّق من الاتصال ثم حاول مرة أخرى.</string>
+    <string name="error_dns">تعذّر الوصول إلى الخادم. تحقّق من الاتصال ثم حاول مرة أخرى.</string>
+    <string name="error_timeout">استغرق الطلب وقتاً طويلاً. حاول مرة أخرى.</string>
+    <string name="error_server_unavailable">الخدمة غير متاحة الآن. حاول بعد قليل.</string>
+    <string name="error_validation">بعض البيانات غير صحيحة. راجعها ثم حاول مرة أخرى.</string>
+    <string name="error_unauthorized">انتهت صلاحية الجلسة. سجّل الدخول مرة أخرى.</string>
+    <string name="error_forbidden">ليس لديك صلاحية لتنفيذ هذا الإجراء.</string>
+    <string name="error_not_found">تعذّر العثور على العنصر المطلوب.</string>
+    <string name="error_conflict">هذا الإجراء يتعارض مع بيانات موجودة. حدّث الصفحة ثم حاول مرة أخرى.</string>
+    <string name="error_rate_limited">محاولات كثيرة جداً. انتظر قليلاً ثم حاول مرة أخرى.</string>
+    <string name="error_server">تعذّر على الخادم إتمام الطلب. حاول لاحقاً.</string>
+    <string name="error_malformed_response">وصلت استجابة غير متوقعة. حاول مرة أخرى.</string>
+    <string name="error_secure_storage">تعذّر الوصول إلى التخزين الآمن على هذا الجهاز. سجّل الدخول مرة أخرى.</string>
+    <string name="error_unknown">حدث خطأ غير متوقع. حاول مرة أخرى.</string>
+
+    <!-- أسماء اللغات -->
+    <string name="app_language_system">لغة النظام</string>
+    <string name="app_language_arabic">العربية</string>
+    <string name="app_language_english">English</string>
+
+    <!-- شاشة العرض التقني لنظام التصميم (debug فقط) -->
+    <string name="design_showcase_title">نظام التصميم</string>
+    <string name="showcase_language_section">لغة التطبيق</string>
+    <string name="showcase_colors_section">ألوان الهوية</string>
+    <string name="showcase_typography_section">الخطوط</string>
+    <string name="showcase_components_section">المكوّنات</string>
+    <string name="showcase_direction_section">اتجاه التخطيط</string>
+    <string name="showcase_primary_action">رئيسي</string>
+    <string name="showcase_secondary_action">ثانوي</string>
+    <string name="showcase_brass_action">نحاسي</string>
+    <string name="showcase_ghost_action">شفاف</string>
+    <string name="showcase_danger_action">خطر</string>
+    <string name="showcase_disabled_action">معطّل</string>
+    <string name="showcase_small_action">صغير</string>
+    <string name="showcase_field_label">البريد الإلكتروني</string>
+    <string name="showcase_field_placeholder">name@university.edu</string>
+    <string name="showcase_field_error">أدخل بريداً إلكترونياً صحيحاً</string>
+    <string name="showcase_card_title">عنوان البطاقة</string>
+    <string name="showcase_card_body">البطاقة المشتركة تستخدم السطح والحد ونصف القطر المستخرجين.</string>
+    <string name="showcase_chip_neutral">محايد</string>
+    <string name="showcase_chip_success">نجاح</string>
+    <string name="showcase_chip_warning">تحذير</string>
+    <string name="showcase_chip_error">خطأ</string>
+    <string name="showcase_chip_info">معلومات</string>
+    <string name="showcase_chip_ink">داكن</string>
+    <string name="showcase_empty_title">حالة فراغ</string>
+    <string name="showcase_empty_description">حالة فراغ مبنية من رموز التصميم المشتركة فقط.</string>
+    <string name="showcase_typography_sample">نص تجريبي للخط — ألومني كونكت AI</string>
+    <string name="showcase_mono_sample">A-1024 / 2026</string>
+    <string name="showcase_direction_arabic">العربية — RTL</string>
+    <string name="showcase_direction_english">الإنجليزية — LTR</string>
+    <string name="showcase_direction_start">البداية</string>
+    <string name="showcase_direction_end">النهاية</string>
+</resources>

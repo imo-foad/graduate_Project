@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    قواعد النسخ الاحتياطي والنقل بين الأجهزة (Android 12+).
+    ملف التوكن المشفّر مستثنى من النسخ ومن النقل: المفتاح موجود في Keystore الجهاز
+    نفسه ومش بيتصدّر، فنسخ الملف على جهاز تاني بيخلّيه غير قابل للفك أصلاً،
+    ومش عايزين أي بيانات اعتماد تخرج من الجهاز.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude
+            domain="sharedpref"
+            path="alumni_connect_secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude
+            domain="sharedpref"
+            path="alumni_connect_secure.xml" />
+    </device-transfer>
+</data-extraction-rules>

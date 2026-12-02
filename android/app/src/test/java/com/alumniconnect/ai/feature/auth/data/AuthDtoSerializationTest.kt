@@ -4,6 +4,8 @@ import com.alumniconnect.ai.core.common.AppClock
 import com.alumniconnect.ai.data.remote.SupabaseHttpClientFactory
 import com.alumniconnect.ai.feature.auth.domain.EmailConfirmationState
 import com.alumniconnect.ai.feature.auth.domain.EmailDeliveryState
+import com.alumniconnect.ai.feature.auth.domain.HumanIdentityStatus
+import com.alumniconnect.ai.feature.auth.domain.HumanIdentityType
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +63,39 @@ class AuthDtoSerializationTest {
         assertEquals(EmailConfirmationState.Requested, receipt.emailConfirmation)
         assertEquals(EmailDeliveryState.Unconfirmed, receipt.emailDelivery)
         assertEquals(60L, receipt.resendAfterSeconds)
+    }
+
+    @Test
+    fun identityMappingPreservesMultipleServerDerivedTypesAndStatuses() {
+        val response = SupabaseHttpClientFactory.json.decodeFromString<List<IdentityResponse>>(
+            """
+            [
+              {"identity_type":"STUDENT","status":"VERIFIED","verification_source":"SYNTHETIC_SEED"},
+              {"identity_type":"GRADUATE","status":"PENDING","verification_source":"SYNTHETIC_SEED"},
+              {"identity_type":"FACULTY","status":"REVOKED","verification_source":"MANUAL_ADMIN"},
+              {"identity_type":"SOMETHING_NEW","status":"FUTURE_STATUS"}
+            ]
+            """.trimIndent()
+        ).map(IdentityResponse::toDomain)
+
+        assertEquals(
+            listOf(
+                HumanIdentityType.Student,
+                HumanIdentityType.Graduate,
+                HumanIdentityType.Faculty,
+                HumanIdentityType.Unknown
+            ),
+            response.map { it.identityType }
+        )
+        assertEquals(
+            listOf(
+                HumanIdentityStatus.Verified,
+                HumanIdentityStatus.Pending,
+                HumanIdentityStatus.Revoked,
+                HumanIdentityStatus.Unknown
+            ),
+            response.map { it.status }
+        )
     }
 
     @Test

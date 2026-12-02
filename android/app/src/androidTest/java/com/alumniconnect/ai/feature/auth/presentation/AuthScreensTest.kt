@@ -3,6 +3,9 @@ package com.alumniconnect.ai.feature.auth.presentation
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.onNodeWithText
 import com.alumniconnect.ai.core.common.AppResult
 import com.alumniconnect.ai.core.localization.AppLanguage
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicReference
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.core.common.AppClock
 import com.alumniconnect.ai.domain.model.AccountTokens
@@ -62,6 +66,36 @@ class AuthScreensTest {
         composeRule.onNodeWithText("Sign in").assertExists()
         composeRule.onNodeWithText("Password").assertExists()
         composeRule.onNodeWithText("Create an account").assertExists()
+    }
+
+    @Test
+    fun selectedLanguageControlsTheScreenLayoutDirection() {
+        val direction = AtomicReference(LayoutDirection.Ltr)
+        val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
+
+        composeRule.setContent {
+            AppLocalization(language = AppLanguage.ARABIC) {
+                SideEffect { direction.set(LocalLayoutDirection.current) }
+                AlumniConnectTheme {
+                    LoginScreen(viewModel = viewModel, onCreateAccount = {})
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            org.junit.Assert.assertEquals(LayoutDirection.Rtl, direction.get())
+        }
+
+        composeRule.setContent {
+            AppLocalization(language = AppLanguage.ENGLISH) {
+                SideEffect { direction.set(LocalLayoutDirection.current) }
+                AlumniConnectTheme {
+                    LoginScreen(viewModel = viewModel, onCreateAccount = {})
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            org.junit.Assert.assertEquals(LayoutDirection.Ltr, direction.get())
+        }
     }
 
     @Test

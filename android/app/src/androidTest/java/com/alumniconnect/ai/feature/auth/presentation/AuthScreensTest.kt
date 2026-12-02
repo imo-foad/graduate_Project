@@ -2,6 +2,7 @@ package com.alumniconnect.ai.feature.auth.presentation
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -23,6 +24,7 @@ import com.alumniconnect.ai.feature.auth.domain.RegistrationDraft
 import com.alumniconnect.ai.feature.auth.domain.RegistrationReceipt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +37,7 @@ class AuthScreensTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun loginScreenDisplaysApprovedArabicLabels() {
+    fun loginScreenDisplaysTheApprovedArabicLabels() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
         composeRule.setContent {
@@ -48,11 +50,11 @@ class AuthScreensTest {
 
         composeRule.onNodeWithText("تسجيل الدخول").assertIsDisplayed()
         composeRule.onNodeWithText("كلمة المرور").assertIsDisplayed()
-        composeRule.onNodeWithText("أنشئ حساباً جديداً").assertIsDisplayed()
+        composeRule.onNodeWithText("إنشاء حساب").assertIsDisplayed()
     }
 
     @Test
-    fun loginScreenDisplaysApprovedEnglishLabels() {
+    fun loginScreenDisplaysTheApprovedEnglishLabels() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
         composeRule.setContent {
@@ -65,16 +67,17 @@ class AuthScreensTest {
 
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
         composeRule.onNodeWithText("Password").assertIsDisplayed()
-        composeRule.onNodeWithText("Create an account").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
     }
 
     @Test
     fun selectedLanguageControlsTheScreenLayoutDirection() {
         val direction = AtomicReference(LayoutDirection.Ltr)
+        val language = mutableStateOf(AppLanguage.ARABIC)
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
         composeRule.setContent {
-            AppLocalization(language = AppLanguage.ARABIC) {
+            AppLocalization(language = language.value) {
                 val currentDirection = LocalLayoutDirection.current
                 SideEffect { direction.set(currentDirection) }
                 AlumniConnectTheme {
@@ -82,26 +85,19 @@ class AuthScreensTest {
                 }
             }
         }
+        composeRule.waitForIdle()
         composeRule.runOnIdle {
-            org.junit.Assert.assertEquals(LayoutDirection.Rtl, direction.get())
+            assertEquals(LayoutDirection.Rtl, direction.get())
+            language.value = AppLanguage.ENGLISH
         }
-
-        composeRule.setContent {
-            AppLocalization(language = AppLanguage.ENGLISH) {
-                val currentDirection = LocalLayoutDirection.current
-                SideEffect { direction.set(currentDirection) }
-                AlumniConnectTheme {
-                    LoginScreen(viewModel = viewModel, onCreateAccount = {})
-                }
-            }
-        }
+        composeRule.waitForIdle()
         composeRule.runOnIdle {
-            org.junit.Assert.assertEquals(LayoutDirection.Ltr, direction.get())
+            assertEquals(LayoutDirection.Ltr, direction.get())
         }
     }
 
     @Test
-    fun registrationAndEmailConfirmationScreensRenderTheirRequiredFields() {
+    fun registrationScreenRendersItsApprovedFieldsAndHeading() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
         composeRule.setContent {
@@ -112,10 +108,15 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeRule.onNodeWithText("Create your account").assertIsDisplayed()
         composeRule.onNodeWithText("Full name").assertIsDisplayed()
         composeRule.onNodeWithText("Email address").assertIsDisplayed()
         composeRule.onNodeWithText("Demo identity code").assertIsDisplayed()
+    }
+
+    @Test
+    fun emailConfirmationScreenRendersItsApprovedHeadingAndResendAction() {
+        val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
         composeRule.setContent {
             AppLocalization(language = AppLanguage.ENGLISH) {

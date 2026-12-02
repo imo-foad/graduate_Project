@@ -13,8 +13,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,8 +25,7 @@ import org.junit.Test
 class DefaultAuthRepositoryTest {
 
     @Test
-    fun concurrentRefreshesUseOneRequestAndPersistTheRotatedPair() = runBlocking {
-        try {
+    fun concurrentRefreshesUseOneRequestAndPersistTheRotatedPair() = runTest {
         val oldTokens = AccountTokens(
             accessToken = "expired-access",
             refreshToken = "latest-refresh",
@@ -40,7 +39,8 @@ class DefaultAuthRepositoryTest {
         val engine = MockEngine { request ->
             refreshCalls += 1
             observedAuthorization = request.headers[HttpHeaders.Authorization]
-            observedContentType = request.headers[HttpHeaders.ContentType]
+            val outgoingContentType = (request.body as? OutgoingContent)?.contentType?.toString()
+            observedContentType = request.headers[HttpHeaders.ContentType] ?: outgoingContentType
             observedPath = request.url.encodedPath
             respond(
                 """
@@ -81,7 +81,7 @@ class DefaultAuthRepositoryTest {
         check(observedAuthorization == null) {
             "Refresh grant inherited an Authorization header unexpectedly"
         }
-        check(observedContentType == ContentType.Application.Json.toString()) {
+        check(observedContentType?.substringBefore(';') == ContentType.Application.Json.toString()) {
             "Refresh request Content-Type mismatch: observed=$observedContentType"
         }
         check(observedPath == "/auth/v1/token") {
@@ -89,10 +89,6 @@ class DefaultAuthRepositoryTest {
         }
         check(session.savedTokens?.refreshToken == "rotated-refresh") {
             "Rotated refresh token was not persisted in the fake session repository"
-        }
-        } catch (failure: Throwable) {
-            failure.printStackTrace(System.err)
-            throw failure
         }
     }
 

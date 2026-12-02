@@ -1,16 +1,19 @@
 package com.alumniconnect.ai.feature.auth.presentation
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertExists
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alumniconnect.ai.core.common.AppClock
 import com.alumniconnect.ai.core.common.AppResult
 import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.AppLocalization
 import com.alumniconnect.ai.core.theme.AlumniConnectTheme
+import com.alumniconnect.ai.domain.model.AccountTokens
 import com.alumniconnect.ai.domain.model.SessionState
 import com.alumniconnect.ai.feature.auth.domain.AuthRepository
 import com.alumniconnect.ai.feature.auth.domain.EmailConfirmationState
@@ -24,9 +27,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicReference
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.alumniconnect.ai.core.common.AppClock
-import com.alumniconnect.ai.domain.model.AccountTokens
 
 @RunWith(AndroidJUnit4::class)
 class AuthScreensTest {
@@ -46,9 +46,9 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("تسجيل الدخول").assertExists()
-        composeRule.onNodeWithText("كلمة المرور").assertExists()
-        composeRule.onNodeWithText("أنشئ حساباً جديداً").assertExists()
+        composeRule.onNodeWithText("تسجيل الدخول").assertIsDisplayed()
+        composeRule.onNodeWithText("كلمة المرور").assertIsDisplayed()
+        composeRule.onNodeWithText("أنشئ حساباً جديداً").assertIsDisplayed()
     }
 
     @Test
@@ -63,9 +63,9 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Sign in").assertExists()
-        composeRule.onNodeWithText("Password").assertExists()
-        composeRule.onNodeWithText("Create an account").assertExists()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
+        composeRule.onNodeWithText("Password").assertIsDisplayed()
+        composeRule.onNodeWithText("Create an account").assertIsDisplayed()
     }
 
     @Test
@@ -75,7 +75,8 @@ class AuthScreensTest {
 
         composeRule.setContent {
             AppLocalization(language = AppLanguage.ARABIC) {
-                SideEffect { direction.set(LocalLayoutDirection.current) }
+                val currentDirection = LocalLayoutDirection.current
+                SideEffect { direction.set(currentDirection) }
                 AlumniConnectTheme {
                     LoginScreen(viewModel = viewModel, onCreateAccount = {})
                 }
@@ -87,7 +88,8 @@ class AuthScreensTest {
 
         composeRule.setContent {
             AppLocalization(language = AppLanguage.ENGLISH) {
-                SideEffect { direction.set(LocalLayoutDirection.current) }
+                val currentDirection = LocalLayoutDirection.current
+                SideEffect { direction.set(currentDirection) }
                 AlumniConnectTheme {
                     LoginScreen(viewModel = viewModel, onCreateAccount = {})
                 }
@@ -110,10 +112,10 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Create account").assertExists()
-        composeRule.onNodeWithText("Full name").assertExists()
-        composeRule.onNodeWithText("Email address").assertExists()
-        composeRule.onNodeWithText("Demo identity code").assertExists()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeRule.onNodeWithText("Full name").assertIsDisplayed()
+        composeRule.onNodeWithText("Email address").assertIsDisplayed()
+        composeRule.onNodeWithText("Demo identity code").assertIsDisplayed()
 
         composeRule.setContent {
             AppLocalization(language = AppLanguage.ENGLISH) {
@@ -123,8 +125,8 @@ class AuthScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Check your email").assertExists()
-        composeRule.onNodeWithText("Resend confirmation email").assertExists()
+        composeRule.onNodeWithText("Check your email").assertIsDisplayed()
+        composeRule.onNodeWithText("Resend confirmation email").assertIsDisplayed()
     }
 
     private class FakeAuthRepository : AuthRepository {

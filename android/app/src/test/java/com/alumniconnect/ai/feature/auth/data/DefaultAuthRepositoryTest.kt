@@ -14,6 +14,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +25,7 @@ import org.junit.Test
 class DefaultAuthRepositoryTest {
 
     @Test
-    fun concurrentRefreshesUseOneRequestAndPersistTheRotatedPair() = runTest {
+    fun concurrentRefreshesUseOneRequestAndPersistTheRotatedPair() = runBlocking {
         val oldTokens = AccountTokens(
             accessToken = "expired-access",
             refreshToken = "latest-refresh",

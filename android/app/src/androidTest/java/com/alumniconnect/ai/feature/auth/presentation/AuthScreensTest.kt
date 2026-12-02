@@ -1,6 +1,6 @@
 package com.alumniconnect.ai.feature.auth.presentation
 
-import androidx.activity.ComponentActivity
+import com.alumniconnect.ai.MainActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
 class AuthScreensTest {
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun loginScreenDisplaysTheApprovedArabicLabels() {

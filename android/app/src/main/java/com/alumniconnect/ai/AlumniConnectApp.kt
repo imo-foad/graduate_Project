@@ -1,6 +1,7 @@
 package com.alumniconnect.ai
 
 import android.os.LocaleList
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import com.alumniconnect.ai.domain.model.SessionState
 import com.alumniconnect.ai.feature.auth.presentation.AuthenticatedPlaceholderScreen
 import com.alumniconnect.ai.feature.auth.presentation.SessionRecoveryScreen
 import com.alumniconnect.ai.feature.auth.presentation.StartupScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -50,10 +52,14 @@ fun AlumniConnectApp(
     var logoutMessageRes by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(container) {
+        val splashStartedAt = SystemClock.elapsedRealtime()
         when (val result = container.authRepository.restoreSession()) {
             is AppResult.Success -> recoveryMessageRes = null
             is AppResult.Failure -> recoveryMessageRes = result.error.messageRes()
         }
+        val elapsed = SystemClock.elapsedRealtime() - splashStartedAt
+        val remainingSplashMillis = MINIMUM_SPLASH_MILLIS - elapsed
+        if (remainingSplashMillis > 0L) delay(remainingSplashMillis)
         startupFinished = true
     }
 
@@ -147,3 +153,5 @@ fun AlumniConnectApp(
 
 private fun LocaleList.toLocaleList(): List<Locale> =
     (0 until size()).map { get(it) }
+
+private const val MINIMUM_SPLASH_MILLIS = 1_800L

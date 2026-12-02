@@ -16,9 +16,7 @@ import org.junit.runner.RunWith
 
 /**
  * اختبارات التنقّل الحقيقية من داخل النشاط الوحيد [MainActivity].
- *
- * Phase 1 يبدأ بالخروج إلى شاشة تسجيل الدخول؛ لذلك نختبر انتقال إنشاء الحساب
- * والرجوع بدلًا من افتراض أن شاشة Feed متاحة قبل المصادقة.
+ * Phase 1 يبدأ بشاشة تسجيل الدخول، لذلك نختبر إنشاء الحساب والرجوع إليها.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowInstrumentedTest {
@@ -43,19 +41,20 @@ class NavigationFlowInstrumentedTest {
     @Test
     fun openingRegistrationAndNavigatingBackRestoresSignIn() {
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Create an account").performClick()
-        composeRule.onNodeWithText("Create account").assertIsDisplayed()
-
-        // The approved HTML mock-up uses a left-arrow glyph for the back affordance.
         composeRule.onNodeWithText("←").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
     fun systemBackReturnsFromRegistrationToSignIn() {
-        composeRule.onNodeWithText("Create an account").performClick()
-        composeRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()

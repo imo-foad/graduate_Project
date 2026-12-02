@@ -1,6 +1,8 @@
 package com.alumniconnect.ai.feature.auth.presentation
 
-import com.alumniconnect.ai.testing.ComposeTestActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import com.alumniconnect.ai.MainActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,13 +37,13 @@ import java.util.concurrent.atomic.AtomicReference
 class AuthScreensTest {
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComposeTestActivity>()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun loginScreenDisplaysTheApprovedArabicLabels() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
-        composeRule.setContent {
+        setAuthContent {
             AppLocalization(language = AppLanguage.ARABIC) {
                 AlumniConnectTheme {
                     LoginScreen(viewModel = viewModel, onCreateAccount = {})
@@ -131,6 +133,13 @@ class AuthScreensTest {
         composeRule.onNodeWithText("Resend confirmation email")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+
+    private fun setAuthContent(content: @Composable () -> Unit) {
+        composeRule.runOnUiThread {
+            composeRule.activity.setContent(content = content)
+        }
     }
 
     private class FakeAuthRepository : AuthRepository {

@@ -168,4 +168,16 @@
     <string name="auth_confirmation_resend_policy">قبول طلب الإرسال لا يثبت وصول الرسالة. المحاولات المتبقية: %1$d. إعادة الإرسال بطلب صريح فقط، وبحد أقصى خمس محاولات ومهلة يحددها الخادم (60 ثانية). راجع مجلد «الرسائل غير المرغوبة».</string>
     <string name="auth_identity_empty">لا توجد هويات مرتبطة بهذا الحساب حاليًا. تُربط الهوية من سجل المعهد بعد تأكيد الحساب.</string>
     <string name="auth_identity_section_title">الهويات المرتبطة بحسابك</string>
+    <string name="auth_confirmation_success_heading">تم تأكيد بريدك</string>
+    <string name="auth_confirmation_success_body">تم تأكيد بريدك واستكمال تفعيل حسابك بنجاح. يمكنك الآن متابعة استخدام المنصة.</string>
+    <string name="auth_confirmation_success_email_status">بريد مؤكّد</string>
+    <string name="auth_confirmation_success_chip">مؤكّد</string>
+    <string name="auth_confirmation_next_title">بعد ذلك</string>
+    <string name="auth_confirmation_identity_linked">الهوية التجريبية مرتبطة</string>
+    <string name="auth_confirmation_identity_linked_body">تم ربط الهوية من سجل المعهد</string>
+    <string name="auth_confirmation_complete_profile">أكمل ملفك المهني</string>
+    <string name="auth_confirmation_complete_profile_body">دقيقتان · ترفع دقة التوصيات</string>
+    <string name="auth_confirmation_continue_community">متابعة إلى المجتمع</string>
+    <string name="auth_confirmation_success_contract_hint">لا تظهر هذه الشاشة إلا بعد نجاح finalize-registration وعودة account_status = ACTIVE من الخادم.</string>
+    <string name="auth_confirmation_identity_unavailable">تعذّر تحميل الهويات المرتبطة حاليًا، لكن تأكيد البريد نجح.</string>
 </resources>

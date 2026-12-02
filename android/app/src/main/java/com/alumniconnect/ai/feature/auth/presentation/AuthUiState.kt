@@ -50,4 +50,5 @@ enum class AuthUiError {
 sealed interface AuthUiEvent {
     data object RegistrationSubmitted : AuthUiEvent
     data object AccountAlreadyConfirmed : AuthUiEvent
+    data class RegistrationConfirmed(val maskedEmail: String) : AuthUiEvent
 }

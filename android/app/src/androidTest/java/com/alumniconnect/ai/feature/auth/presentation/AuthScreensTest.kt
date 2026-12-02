@@ -26,6 +26,8 @@ import com.alumniconnect.ai.feature.auth.domain.AuthRepository
 import com.alumniconnect.ai.feature.auth.domain.EmailConfirmationState
 import com.alumniconnect.ai.feature.auth.domain.EmailDeliveryState
 import com.alumniconnect.ai.feature.auth.domain.HumanIdentity
+import com.alumniconnect.ai.feature.auth.domain.HumanIdentityStatus
+import com.alumniconnect.ai.feature.auth.domain.HumanIdentityType
 import com.alumniconnect.ai.feature.auth.domain.RegistrationDraft
 import com.alumniconnect.ai.feature.auth.domain.RegistrationReceipt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +65,7 @@ class AuthScreensTest {
     fun loginScreenDisplaysTheApprovedEnglishLabels() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
-        composeRule.setContent {
+        setAuthContent {
             AppLocalization(language = AppLanguage.ENGLISH) {
                 AlumniConnectTheme {
                     LoginScreen(viewModel = viewModel, onCreateAccount = {})
@@ -82,7 +84,7 @@ class AuthScreensTest {
         val language = mutableStateOf(AppLanguage.ARABIC)
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
-        composeRule.setContent {
+        setAuthContent {
             AppLocalization(language = language.value) {
                 val currentDirection = LocalLayoutDirection.current
                 SideEffect { direction.set(currentDirection) }
@@ -106,7 +108,7 @@ class AuthScreensTest {
     fun registrationScreenRendersItsApprovedFieldsAndHeading() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
-        composeRule.setContent {
+        setAuthContent {
             AppLocalization(language = AppLanguage.ENGLISH) {
                 AlumniConnectTheme {
                     RegistrationScreen(viewModel = viewModel, onBack = {})
@@ -124,7 +126,7 @@ class AuthScreensTest {
     fun emailConfirmationScreenRendersItsApprovedHeadingAndResendAction() {
         val viewModel = AuthViewModel(FakeAuthRepository(), AppClock { 1_000 })
 
-        composeRule.setContent {
+        setAuthContent {
             AppLocalization(language = AppLanguage.ENGLISH) {
                 AlumniConnectTheme {
                     EmailConfirmationScreen(viewModel = viewModel, onBack = {})
@@ -138,6 +140,39 @@ class AuthScreensTest {
             .assertIsDisplayed()
     }
 
+
+
+    @Test
+    fun confirmedScreenDisplaysOnlyTheServerConfirmedIdentityState() {
+        val openedRoutes = mutableListOf<String>()
+        setAuthContent {
+            AppLocalization(language = AppLanguage.ENGLISH) {
+                AlumniConnectTheme {
+                    EmailConfirmedScreen(
+                        maskedEmail = "s••••@example.com",
+                        identities = listOf(
+                            HumanIdentity(
+                                identityType = HumanIdentityType.Graduate,
+                                status = HumanIdentityStatus.Verified,
+                                verificationSource = "synthetic_registry",
+                                verifiedAt = null
+                            )
+                        ),
+                        identitiesUnavailable = false,
+                        onDismiss = {},
+                        onCompleteProfile = { openedRoutes += "profile" },
+                        onContinueToCommunity = { openedRoutes += "community" }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Your email is confirmed").assertIsDisplayed()
+        composeRule.onNodeWithText("s••••@example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("Demo identity linked").assertIsDisplayed()
+        composeRule.onNodeWithText("Complete your professional profile").assertIsDisplayed()
+        composeRule.onNodeWithText("Continue to community").assertIsDisplayed()
+    }
 
     private fun setAuthContent(content: @Composable () -> Unit) {
         composeRule.runOnUiThread {

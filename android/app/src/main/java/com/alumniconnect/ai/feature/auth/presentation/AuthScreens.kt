@@ -907,6 +907,212 @@ fun AuthenticatedPlaceholderScreen(
     }
 }
 
+
+/**
+ * Screen 06 from the approved HTML redesign.
+ *
+ * This screen is rendered only after the ViewModel receives a successful
+ * finalize-registration result, encrypted session persistence, and identity load.
+ * No client-side action can mark an email as verified.
+ */
+@Composable
+fun EmailConfirmedScreen(
+    maskedEmail: String,
+    identities: List<HumanIdentity>,
+    identitiesUnavailable: Boolean,
+    onDismiss: () -> Unit,
+    onCompleteProfile: () -> Unit,
+    onContinueToCommunity: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+
+    AuthScrollScreen {
+        AppTopBar(
+            title = stringResource(R.string.auth_confirmation_title),
+            onBack = onDismiss,
+            showDivider = true
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                modifier = Modifier.size(82.dp),
+                shape = CircleShape,
+                color = palette.success.copy(alpha = 0.09f),
+                border = BorderStroke(1.dp, palette.success.copy(alpha = 0.26f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "✓",
+                        color = palette.success,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.auth_confirmation_success_heading),
+                style = MaterialTheme.typography.headlineLarge,
+                color = palette.ink,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = stringResource(R.string.auth_confirmation_success_body),
+                style = AppTextStyles.lede,
+                color = palette.inkTertiary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            )
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 18.dp),
+                shape = RoundedCornerShape(AppRadius.medium),
+                color = palette.paper,
+                border = BorderStroke(1.dp, palette.line)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "✉",
+                        color = palette.inkTertiary,
+                        fontSize = 18.sp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = maskedEmail.ifBlank {
+                                stringResource(R.string.auth_confirmation_email_fallback)
+                            },
+                            style = AppTextStyles.mono.copy(fontSize = 11.sp),
+                            color = palette.ink,
+                            textDirection = TextDirection.Ltr
+                        )
+                        Text(
+                            text = stringResource(R.string.auth_confirmation_success_email_status),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkTertiary,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
+                    AppStatusChip(
+                        text = stringResource(R.string.auth_confirmation_success_chip),
+                        tone = AppStatusTone.Success
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.auth_confirmation_next_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.inkTertiary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 18.dp, bottom = 8.dp)
+            )
+
+            AppCard {
+                if (identitiesUnavailable) {
+                    AuthInlineInfo(stringResource(R.string.auth_confirmation_identity_unavailable))
+                } else if (identities.isEmpty()) {
+                    AuthInlineInfo(stringResource(R.string.auth_confirmation_identity_unavailable))
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.auth_confirmation_identity_linked),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = stringResource(R.string.auth_confirmation_identity_linked_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkTertiary
+                        )
+                        identities.forEach { identity ->
+                            IdentityCard(identity)
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = palette.lineSubtle
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(AppRadius.small))
+                        .clickable(onClick = onCompleteProfile)
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(34.dp),
+                        shape = RoundedCornerShape(AppRadius.small),
+                        color = palette.primaryContainer
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "ID",
+                                style = AppTextStyles.mono.copy(fontSize = 9.sp),
+                                color = palette.primary
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.auth_confirmation_complete_profile),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = stringResource(R.string.auth_confirmation_complete_profile_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkTertiary
+                        )
+                    }
+                    Text(
+                        text = "›",
+                        color = palette.inkQuaternary,
+                        fontSize = 22.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            AppButton(
+                text = stringResource(R.string.auth_confirmation_continue_community),
+                onClick = onContinueToCommunity,
+                modifier = Modifier.fillMaxWidth(),
+                fillMaxWidth = true
+            )
+
+            Text(
+                text = stringResource(R.string.auth_confirmation_success_contract_hint),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                color = palette.inkQuaternary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+            )
+        }
+    }
+}
+
 @Composable
 fun SessionRecoveryScreen(
     onRetry: () -> Unit,

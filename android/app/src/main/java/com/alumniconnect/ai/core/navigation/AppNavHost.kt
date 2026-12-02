@@ -32,6 +32,9 @@ fun AppNavHost(
     navController: NavHostController = rememberNavController(),
     confirmationUri: String? = null,
     onConfirmationUriConsumed: () -> Unit = {},
+    onRegistrationConfirmed: (String) -> Unit = {},
+    navigationRequest: String? = null,
+    onNavigationRequestConsumed: () -> Unit = {},
     language: AppLanguage = AppLanguage.DEFAULT,
     onLanguageSelected: (AppLanguage) -> Unit = {},
     showDesignSystemShowcase: Boolean = BuildConfig.DEBUG
@@ -52,8 +55,18 @@ fun AppNavHost(
                         popUpTo(AppRoutes.SIGN_IN) { inclusive = false }
                         launchSingleTop = true
                     }
+                is AuthUiEvent.RegistrationConfirmed -> onRegistrationConfirmed(event.maskedEmail)
             }
         }
+    }
+
+    LaunchedEffect(navigationRequest) {
+        val route = navigationRequest ?: return@LaunchedEffect
+        navController.navigate(route) {
+            popUpTo(AppRoutes.SIGN_IN) { inclusive = false }
+            launchSingleTop = true
+        }
+        onNavigationRequestConsumed()
     }
 
     LaunchedEffect(confirmationUri) {

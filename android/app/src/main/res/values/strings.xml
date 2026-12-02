@@ -168,4 +168,16 @@
     <string name="auth_confirmation_resend_policy">Accepting a send request does not prove delivery. Attempts remaining: %1$d. Resending is always explicit, limited to five attempts, and subject to the server cooldown (60 seconds). Check your spam folder.</string>
     <string name="auth_identity_empty">No identities are linked to this account yet. The institute registry links an identity after account confirmation.</string>
     <string name="auth_identity_section_title">Identities linked to your account</string>
+    <string name="auth_confirmation_success_heading">Your email is confirmed</string>
+    <string name="auth_confirmation_success_body">Your email has been confirmed and your account is active. You can now continue using the platform.</string>
+    <string name="auth_confirmation_success_email_status">Confirmed email</string>
+    <string name="auth_confirmation_success_chip">Confirmed</string>
+    <string name="auth_confirmation_next_title">What is next</string>
+    <string name="auth_confirmation_identity_linked">Demo identity linked</string>
+    <string name="auth_confirmation_identity_linked_body">Identity linked from the institute registry</string>
+    <string name="auth_confirmation_complete_profile">Complete your professional profile</string>
+    <string name="auth_confirmation_complete_profile_body">About two minutes · Improves recommendation accuracy</string>
+    <string name="auth_confirmation_continue_community">Continue to community</string>
+    <string name="auth_confirmation_success_contract_hint">This screen is shown only after finalize-registration succeeds and the server returns account_status = ACTIVE.</string>
+    <string name="auth_confirmation_identity_unavailable">Your email is confirmed, but linked identities could not be loaded right now.</string>
 </resources>

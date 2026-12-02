@@ -253,6 +253,7 @@ class AuthViewModel(
                     update { copy(isLoading = true, error = null) }
                     when (val result = authRepository.finalizeRegistration(tokens)) {
                         is AppResult.Success -> {
+                            val confirmedEmail = mutableState.value.pendingEmail
                             finalizedCallbackFingerprint = fingerprint
                             inFlightCallbackFingerprint = null
                             pendingRegistration = null
@@ -266,6 +267,7 @@ class AuthViewModel(
                                     resendSecondsRemaining = 0
                                 )
                             }
+                            eventChannel.trySend(AuthUiEvent.RegistrationConfirmed(confirmedEmail))
                         }
                         is AppResult.Failure -> {
                             inFlightCallbackFingerprint = null

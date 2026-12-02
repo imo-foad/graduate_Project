@@ -199,9 +199,14 @@ class AuthViewModel(
                         is AppError.ServerError -> error.retryAfterSeconds
                         else -> null
                     }
-                    val remainingBudget = if (
-                        (result.error as? AppError.RateLimited)?.code == "EMAIL_RESEND_MAX_ATTEMPTS"
-                    ) 0 else mutableState.value.resendAttemptsRemaining
+                    val remainingBudget = when {
+                        (result.error as? AppError.RateLimited)?.code == "EMAIL_RESEND_MAX_ATTEMPTS" ->
+                            0
+                        (result.error as? AppError.ServerError)?.code ==
+                            "EMAIL_CONFIRMATION_REQUEST_FAILED" ->
+                            (mutableState.value.resendAttemptsRemaining - 1).coerceAtLeast(0)
+                        else -> mutableState.value.resendAttemptsRemaining
+                    }
                     update {
                         copy(
                             isLoading = false,
@@ -209,7 +214,12 @@ class AuthViewModel(
                             resendAttemptsRemaining = remainingBudget
                         )
                     }
-                    if (seconds != null && seconds > 0) startCooldown(seconds.toInt())
+                    val cooldownRequired = when (val error = result.error) {
+                        is AppError.RateLimited -> error.code != "EMAIL_RESEND_MAX_ATTEMPTS"
+                        is AppError.ServerError -> error.code == "EMAIL_CONFIRMATION_REQUEST_FAILED"
+                        else -> false
+                    }
+                    if (cooldownRequired) startCooldown(seconds.toCooldownSeconds())
                 }
             }
         }

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +84,7 @@ import com.alumniconnect.ai.feature.auth.domain.HumanIdentityType
 @Composable
 fun StartupScreen() {
     val palette = LocalAppPalette.current
+    val glowRadiusPx = with(LocalDensity.current) { 720.dp.toPx() }
     val monochrome = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
@@ -127,7 +129,7 @@ fun StartupScreen() {
                             palette.primaryBright.copy(alpha = 0.42f),
                             Color.Transparent
                         ),
-                        radius = 520.dp.value
+                        radius = glowRadiusPx
                     )
                 )
         )

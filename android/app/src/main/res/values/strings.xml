@@ -142,7 +142,7 @@
     <string name="auth_required">Required</string>
     <string name="auth_optional">Optional</string>
     <string name="auth_login_identifier_helper">Email is the primary sign-in method. Phone is supported only for older demo accounts.</string>
-    <string name="auth_login_audience">Access is for the institute's graduates, students, and faculty members.</string>
+    <string name="auth_login_audience">Access is for the institute community: graduates, students, and faculty members.</string>
     <string name="auth_field_invalid">Review the entered information and try again.</string>
     <string name="auth_visibility_show">Show</string>
     <string name="auth_visibility_hide">Hide</string>

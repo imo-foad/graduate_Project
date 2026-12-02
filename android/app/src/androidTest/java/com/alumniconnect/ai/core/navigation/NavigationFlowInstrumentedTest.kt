@@ -41,7 +41,7 @@ class NavigationFlowInstrumentedTest {
     @Test
     fun openingRegistrationAndNavigatingBackRestoresSignIn() {
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
-        composeRule.onNodeWithText("Create account").performClick()
+        composeRule.onNodeWithText("Create a new account").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
@@ -52,7 +52,7 @@ class NavigationFlowInstrumentedTest {
 
     @Test
     fun systemBackReturnsFromRegistrationToSignIn() {
-        composeRule.onNodeWithText("Create account").performClick()
+        composeRule.onNodeWithText("Create a new account").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 

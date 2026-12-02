@@ -3,6 +3,7 @@ package com.alumniconnect.ai.core.navigation
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -55,7 +56,7 @@ class NavigationFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
-        composeRule.onNodeWithText("←").performClick()
+        composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }

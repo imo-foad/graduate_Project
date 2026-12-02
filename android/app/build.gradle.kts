@@ -20,6 +20,12 @@ val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY")
     .orElse(providers.environmentVariable("SUPABASE_ANON_KEY"))
     .getOrElse("")
 
+// Optional only: never synthesize an app callback URL. Keep blank until the exact
+// redirect is approved in Supabase and an exact Android intent filter is configured.
+val supabaseAuthRedirectUrl = providers.gradleProperty("SUPABASE_AUTH_REDIRECT_URL")
+    .orElse(providers.environmentVariable("SUPABASE_AUTH_REDIRECT_URL"))
+    .getOrElse("")
+
 // Instrumentation normally targets Debug. CI can select Release to verify that
 // BuildConfig.DEBUG actually removes development-only navigation destinations.
 val androidTestBuildType = providers.gradleProperty("ANDROID_TEST_BUILD_TYPE")
@@ -50,6 +56,11 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", supabaseUrl.asBuildConfigString())
         buildConfigField("String", "SUPABASE_ANON_KEY", supabaseAnonKey.asBuildConfigString())
+        buildConfigField(
+            "String",
+            "SUPABASE_AUTH_REDIRECT_URL",
+            supabaseAuthRedirectUrl.asBuildConfigString()
+        )
     }
 
     buildTypes {
@@ -120,4 +131,14 @@ dependencies {
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showExceptions = true
+        showStackTraces = true
+    }
 }

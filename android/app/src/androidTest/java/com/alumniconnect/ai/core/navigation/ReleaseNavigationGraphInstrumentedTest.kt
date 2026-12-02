@@ -6,6 +6,7 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alumniconnect.ai.AlumniConnectApplication
 import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.MainActivity
 import com.alumniconnect.ai.core.localization.AppLanguage
@@ -40,10 +41,15 @@ class ReleaseNavigationGraphInstrumentedTest {
             navController = TestNavHostController(activity).apply {
                 navigatorProvider.addNavigator(ComposeNavigator())
             }
+            val container = (activity.application as AlumniConnectApplication).container
             activity.setContent {
                 AppLocalization(language = AppLanguage.ENGLISH) {
                     AlumniConnectTheme {
-                        AppNavHost(navController = navController)
+                        AppNavHost(
+                            authRepository = container.authRepository,
+                            clock = container.clock,
+                            navController = navController
+                        )
                     }
                 }
             }

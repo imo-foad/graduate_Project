@@ -13,6 +13,8 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -78,7 +80,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.post(path) { setBody(body); configure() } },
+        request = {
+            httpClient.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 
@@ -88,7 +96,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.put(path) { setBody(body); configure() } },
+        request = {
+            httpClient.put(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 
@@ -98,7 +112,13 @@ class ApiClient(
         crossinline configure: HttpRequestBuilder.() -> Unit = {}
     ): AppResult<T> = executeApiCall(
         json = json,
-        request = { httpClient.patch(path) { setBody(body); configure() } },
+        request = {
+            httpClient.patch(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+                configure()
+            }
+        },
         decode = { response -> json.decodeFromString<T>(response.bodyAsText()) }
     )
 

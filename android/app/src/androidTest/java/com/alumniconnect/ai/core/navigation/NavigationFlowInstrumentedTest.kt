@@ -2,9 +2,11 @@ package com.alumniconnect.ai.core.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.AlumniConnectApplication
@@ -17,9 +19,7 @@ import org.junit.runner.RunWith
 
 /**
  * اختبارات التنقّل الحقيقية من داخل النشاط الوحيد [MainActivity].
- *
- * ليه بنضبط اللغة في البداية؟ لأن لغة التطبيق محفوظة في التفضيلات، واختبار
- * سابق ممكن يسيب العربية — فبنبدأ من حالة معروفة قبل أي تحقق من النص.
+ * Phase 1 يبدأ بشاشة تسجيل الدخول، لذلك نختبر إنشاء الحساب والرجوع إليها.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowInstrumentedTest {
@@ -30,6 +30,12 @@ class NavigationFlowInstrumentedTest {
     private val application: AlumniConnectApplication
         get() = ApplicationProvider.getApplicationContext()
 
+    private fun awaitSignInScreen() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Sign in").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Before
     fun resetLanguageToEnglish() {
         application.container.languagePreferences.setLanguage(AppLanguage.ENGLISH)
@@ -37,31 +43,36 @@ class NavigationFlowInstrumentedTest {
     }
 
     @Test
-    fun launchStartsOnTheFeedDestination() {
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+    fun launchStartsOnTheSignInScreen() {
+        awaitSignInScreen()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
-    fun navigatingToAnotherDestinationAndBackRestoresTheFeed() {
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
-
-        composeRule.onNodeWithText("Open opportunities placeholder").performClick()
-        composeRule.onNodeWithText("Opportunities").assertIsDisplayed()
+    fun openingRegistrationAndNavigatingBackRestoresSignIn() {
+        awaitSignInScreen()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
+        composeRule.onNodeWithText("Create a new account").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 
     @Test
-    fun systemBackReturnsFromOpportunitiesToTheFeed() {
-        composeRule.onNodeWithText("Open opportunities placeholder").performClick()
-        composeRule.onNodeWithText("Opportunities").assertIsDisplayed()
+    fun systemBackReturnsFromRegistrationToSignIn() {
+        awaitSignInScreen()
+        composeRule.onNodeWithText("Create a new account").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create your account").assertIsDisplayed()
 
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 }

@@ -8,6 +8,7 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alumniconnect.ai.AlumniConnectApplication
 import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.MainActivity
 import com.alumniconnect.ai.core.localization.AppLanguage
@@ -25,10 +26,8 @@ import org.junit.runner.RunWith
 /**
  * اختبارات التنقّل على جهاز حقيقي باستخدام `TestNavHostController`.
  *
- * ليه مش `createAndroidComposeRule<MainActivity>` بس؟ لأن اختبار تمرير الوسائط
- * والتوجيه لمسار تفاصيل الفرصة محتاج تحكّماً مباشراً في الـ NavController.
- * الاختبار هنا بيستخدم الرسم البياني الحقيقي [AppNavHost]، وبيتحقق من مسار البداية
- * ومن تسجيل شاشة العرض التقني في Debug وغيابها في Release.
+ * الاختبارات تستخدم حاوية التطبيق نفسها حتى يحصل الرسم البياني على
+ * AuthRepository وAppClock المطلوبين في Phase 1.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationGraphInstrumentedTest {
@@ -46,10 +45,15 @@ class NavigationGraphInstrumentedTest {
             navController = TestNavHostController(activity).apply {
                 navigatorProvider.addNavigator(ComposeNavigator())
             }
+            val container = (activity.application as AlumniConnectApplication).container
             activity.setContent {
                 AppLocalization(language = AppLanguage.ENGLISH) {
                     AlumniConnectTheme {
-                        AppNavHost(navController = navController)
+                        AppNavHost(
+                            authRepository = container.authRepository,
+                            clock = container.clock,
+                            navController = navController
+                        )
                     }
                 }
             }
@@ -76,6 +80,8 @@ class NavigationGraphInstrumentedTest {
 
     @Test
     fun backFromDetailsReturnsToTheFeed() {
+        composeRule.runOnIdle { navController.navigate(AppRoutes.FEED) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Feed").assertIsDisplayed()
 
         composeRule.runOnIdle {
@@ -109,11 +115,11 @@ class NavigationGraphInstrumentedTest {
     }
 
     @Test
-    fun showcaseIsNotThePrimaryStartDestinationInEitherVariant() {
-        composeRule.onNodeWithText("Feed").assertIsDisplayed()
+    fun signInIsThePrimaryStartDestinationInEitherVariant() {
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
 
         composeRule.runOnIdle {
-            assertEquals(AppRoutes.FEED, navController.currentDestination?.route)
+            assertEquals(AppRoutes.SIGN_IN, navController.currentDestination?.route)
         }
     }
 }

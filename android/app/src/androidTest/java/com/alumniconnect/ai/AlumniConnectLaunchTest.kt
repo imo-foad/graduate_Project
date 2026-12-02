@@ -3,6 +3,7 @@ package com.alumniconnect.ai
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alumniconnect.ai.core.localization.AppLanguage
@@ -18,16 +19,18 @@ class AlumniConnectLaunchTest {
 
     @Before
     fun resetLanguageToEnglish() {
-        // اسم التطبيق متعرب؛ بنضبط اللغة عشان الاختبار ما يعتمدش على اختبار سابق.
         ApplicationProvider.getApplicationContext<AlumniConnectApplication>()
             .container.languagePreferences.setLanguage(AppLanguage.ENGLISH)
         composeRule.waitForIdle()
     }
 
     @Test
-    fun launchShowsTheTemporaryAppNameSmokeTest() {
-        composeRule
-            .onNodeWithText("Alumni Connect AI")
-            .assertIsDisplayed()
+    fun launchShowsTheApprovedSplashThenTheSignInScreen() {
+        composeRule.onNodeWithText("ALUMNI NETWORK").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Sign in").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
+        composeRule.onNodeWithText("Create a new account").assertIsDisplayed()
     }
 }

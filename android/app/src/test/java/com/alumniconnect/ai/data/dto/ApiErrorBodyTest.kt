@@ -37,6 +37,16 @@ class ApiErrorBodyTest {
     }
 
     @Test
+    fun explicitGoTrueErrorCodeWinsOverNumericStatusCode() {
+        val body = parseApiErrorBody(
+            """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}""",
+            json
+        )
+
+        assertEquals("refresh_token_not_found", body.stableCode())
+    }
+
+    @Test
     fun retryAfterSecondsIsReadFromTheBody() {
         val body = parseApiErrorBody(
             """{"code":"EMAIL_RESEND_COOLDOWN","retry_after_seconds":42}""",

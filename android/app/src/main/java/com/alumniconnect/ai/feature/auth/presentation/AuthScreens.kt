@@ -478,8 +478,8 @@ fun RegistrationScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
             ) {
                 AppTopBar(
                     title = stringResource(R.string.auth_register_title),
@@ -661,8 +661,8 @@ fun EmailConfirmationScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
             ) {
                 AppTopBar(
                     title = stringResource(R.string.auth_confirmation_title),

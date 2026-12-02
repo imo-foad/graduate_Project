@@ -8,8 +8,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.R
+import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.appString
+import com.alumniconnect.ai.feature.designsystem.DesignSystemShowcase
 
 /**
  * الرسم البياني الوحيد للتنقّل.
@@ -19,12 +22,19 @@ import com.alumniconnect.ai.core.localization.appString
  * المجتمع المؤقت، وكل شاشات المصادقة مسجّلة وجاهزة للانتقال لها.
  *
  * الوجهات هنا مؤقتة عمداً: الغرض إثبات إن التنقّل والرجوع والوسائط شغالين.
+ *
+ * [showDesignSystemShowcase] هو حارس الإصدار: القيمة الافتراضية `BuildConfig.DEBUG`
+ * فمسار العرض التقني بيتسجّل في debug فقط، ومش موجود في رسم release أصلاً، مش
+ * مخفي أو محمي بشرط داخلي.
  */
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = AppRoutes.FEED
+    startDestination: String = AppRoutes.FEED,
+    language: AppLanguage = AppLanguage.DEFAULT,
+    onLanguageSelected: (AppLanguage) -> Unit = {},
+    showDesignSystemShowcase: Boolean = BuildConfig.DEBUG
 ) {
     NavHost(
         navController = navController,
@@ -103,6 +113,16 @@ fun AppNavHost(
                 title = appString(R.string.nav_email_confirmation),
                 onBack = navController::navigateUp
             )
+        }
+
+        if (showDesignSystemShowcase) {
+            composable(AppRoutes.DESIGN_SYSTEM_SHOWCASE) {
+                DesignSystemShowcase(
+                    language = language,
+                    onLanguageSelected = onLanguageSelected,
+                    onBack = navController::navigateUp
+                )
+            }
         }
 
         composable(

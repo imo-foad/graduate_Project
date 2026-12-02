@@ -1,7 +1,9 @@
 package com.alumniconnect.ai.core.di
 
 import android.content.Context
+import com.alumniconnect.ai.core.common.AppClock
 import com.alumniconnect.ai.core.common.DefaultAppDispatchers
+import com.alumniconnect.ai.core.common.SystemAppClock
 import com.alumniconnect.ai.core.localization.LanguagePreferences
 import com.alumniconnect.ai.core.localization.SharedPreferencesLanguagePreferences
 import com.alumniconnect.ai.core.network.AccessTokenProvider
@@ -27,6 +29,9 @@ import com.alumniconnect.ai.domain.repository.SessionRepository
  * إلا عند أول استخدام فعلي.
  */
 interface AppContainer {
+    /** مصدر الوقت الوحيد لقرارات انتهاء التوكن — بيتبدّل في الاختبارات بس. */
+    val clock: AppClock
+
     val supabaseConfig: SupabaseConfig
     val sessionRepository: SessionRepository
     val languagePreferences: LanguagePreferences
@@ -37,6 +42,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     private val appContext: Context = context.applicationContext
     private val dispatchers = DefaultAppDispatchers()
+
+    override val clock: AppClock = SystemAppClock()
 
     override val supabaseConfig: SupabaseConfig by lazy { SupabaseConfig.fromBuildConfig() }
 
@@ -51,7 +58,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val sessionRepository: SessionRepository by lazy {
-        DefaultSessionRepository(tokenStore = tokenStore)
+        DefaultSessionRepository(tokenStore = tokenStore, clock = clock)
     }
 
     override val languagePreferences: LanguagePreferences by lazy {

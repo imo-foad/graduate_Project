@@ -59,8 +59,13 @@ class KeystoreSecretCipher(
         }
     }
 
-    /** يمسح مفتاح التشفير نهائياً؛ بيتنادى بعد تسجيل الخروج أو عند فشل المفتاح. */
-    fun deleteKey() {
+    /**
+     * يمسح مفتاح التشفير نهائياً؛ بيتنادى بعد تسجيل الخروج أو عند فشل المفتاح.
+     *
+     * الفشل بيتحوّل لاستثناء [SecureStorageException] بدل ما يتجاهله، لأن
+     * تسجيل الخروج لازم يتأكد من إبطال المفتاح قبل ما يُعتبر ناجحاً.
+     */
+    override fun invalidateKey() {
         deleteKeyIfPresent()
     }
 
@@ -84,9 +89,13 @@ class KeystoreSecretCipher(
     }
 
     private fun deleteKeyIfPresent() {
-        runCatching {
+        try {
             val keyStore = loadKeyStore()
             if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
+        } catch (e: SecureStorageException) {
+            throw e
+        } catch (e: Exception) {
+            throw SecureStorageException("Failed to invalidate credential encryption key", e)
         }
     }
 

@@ -44,4 +44,38 @@
     <string name="app_language_system">لغة النظام</string>
     <string name="app_language_arabic">العربية</string>
     <string name="app_language_english">English</string>
+
+    <!-- شاشة العرض التقني لنظام التصميم (debug فقط) -->
+    <string name="design_showcase_title">نظام التصميم</string>
+    <string name="showcase_language_section">لغة التطبيق</string>
+    <string name="showcase_colors_section">ألوان الهوية</string>
+    <string name="showcase_typography_section">الخطوط</string>
+    <string name="showcase_components_section">المكوّنات</string>
+    <string name="showcase_direction_section">اتجاه التخطيط</string>
+    <string name="showcase_primary_action">رئيسي</string>
+    <string name="showcase_secondary_action">ثانوي</string>
+    <string name="showcase_brass_action">نحاسي</string>
+    <string name="showcase_ghost_action">شفاف</string>
+    <string name="showcase_danger_action">خطر</string>
+    <string name="showcase_disabled_action">معطّل</string>
+    <string name="showcase_small_action">صغير</string>
+    <string name="showcase_field_label">البريد الإلكتروني</string>
+    <string name="showcase_field_placeholder">name@university.edu</string>
+    <string name="showcase_field_error">أدخل بريداً إلكترونياً صحيحاً</string>
+    <string name="showcase_card_title">عنوان البطاقة</string>
+    <string name="showcase_card_body">البطاقة المشتركة تستخدم السطح والحد ونصف القطر المستخرجين.</string>
+    <string name="showcase_chip_neutral">محايد</string>
+    <string name="showcase_chip_success">نجاح</string>
+    <string name="showcase_chip_warning">تحذير</string>
+    <string name="showcase_chip_error">خطأ</string>
+    <string name="showcase_chip_info">معلومات</string>
+    <string name="showcase_chip_ink">داكن</string>
+    <string name="showcase_empty_title">حالة فراغ</string>
+    <string name="showcase_empty_description">حالة فراغ مبنية من رموز التصميم المشتركة فقط.</string>
+    <string name="showcase_typography_sample">نص تجريبي للخط — ألومني كونكت AI</string>
+    <string name="showcase_mono_sample">A-1024 / 2026</string>
+    <string name="showcase_direction_arabic">العربية — RTL</string>
+    <string name="showcase_direction_english">الإنجليزية — LTR</string>
+    <string name="showcase_direction_start">البداية</string>
+    <string name="showcase_direction_end">النهاية</string>
 </resources>

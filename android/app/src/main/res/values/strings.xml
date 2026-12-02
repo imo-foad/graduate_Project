@@ -44,4 +44,38 @@
     <string name="app_language_system">System language</string>
     <string name="app_language_arabic">Arabic</string>
     <string name="app_language_english">English</string>
+
+    <!-- Development-only design system showcase (debug builds only) -->
+    <string name="design_showcase_title">Design system</string>
+    <string name="showcase_language_section">Application language</string>
+    <string name="showcase_colors_section">Brand colours</string>
+    <string name="showcase_typography_section">Typography</string>
+    <string name="showcase_components_section">Components</string>
+    <string name="showcase_direction_section">Layout direction</string>
+    <string name="showcase_primary_action">Primary</string>
+    <string name="showcase_secondary_action">Secondary</string>
+    <string name="showcase_brass_action">Brass</string>
+    <string name="showcase_ghost_action">Ghost</string>
+    <string name="showcase_danger_action">Danger</string>
+    <string name="showcase_disabled_action">Disabled</string>
+    <string name="showcase_small_action">Small</string>
+    <string name="showcase_field_label">Email</string>
+    <string name="showcase_field_placeholder">name@university.edu</string>
+    <string name="showcase_field_error">Enter a valid email</string>
+    <string name="showcase_card_title">Card title</string>
+    <string name="showcase_card_body">Shared card uses the extracted surface, border and radius.</string>
+    <string name="showcase_chip_neutral">Neutral</string>
+    <string name="showcase_chip_success">Success</string>
+    <string name="showcase_chip_warning">Warning</string>
+    <string name="showcase_chip_error">Error</string>
+    <string name="showcase_chip_info">Info</string>
+    <string name="showcase_chip_ink">Ink</string>
+    <string name="showcase_empty_title">Empty state</string>
+    <string name="showcase_empty_description">Empty state built only from shared design tokens.</string>
+    <string name="showcase_typography_sample">Typography sample — Alumni Connect AI</string>
+    <string name="showcase_mono_sample">A-1024 / 2026</string>
+    <string name="showcase_direction_arabic">Arabic — RTL</string>
+    <string name="showcase_direction_english">English — LTR</string>
+    <string name="showcase_direction_start">Start</string>
+    <string name="showcase_direction_end">End</string>
 </resources>

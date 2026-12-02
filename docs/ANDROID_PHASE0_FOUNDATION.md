@@ -73,19 +73,36 @@ add build time and indirection with no current benefit.
   Navigation Compose.
 - `startDestination` is a parameter (default `feed`). Phase 1 decides between the auth graph and the
   authenticated graph; nothing else needs to change.
+- The development-only design system showcase has one route, `debug/design-system`. It is registered by
+  `AppNavHost` only when `showDesignSystemShowcase` is `true`, and that parameter defaults to
+  `BuildConfig.DEBUG`: the route is absent from the release navigation graph rather than hidden inside a
+  screen. No production screen links to it.
 - Only placeholder destinations exist: they verify registration, navigation, back stack and argument
   passing. No login, profile, jobs, CV or social screen was built.
 
 ## 4. Session model
 
 - `AccountTokens` (domain): `accessToken`, optional `refreshToken`, absolute
-  `expiresAtEpochSeconds`, `tokenType`; `isExpired(now, skew = 30 s)` supports the backend's
-  `expires_in` contract by storing an absolute deadline.
-- `SessionState`: `SignedOut` | `Authenticated(tokens)`; exposed as `StateFlow` from
-  `SessionRepository`, so future screens observe session changes without polling.
+  `expiresAtEpochSeconds`, `tokenType`; `expiryState(now, skew = 30 s)` returns `Valid`,
+  `Expired` or `Unknown`, and `isExpired` treats `Unknown` like `Expired` so a token whose expiry
+  cannot be trusted is never sent.
+- `AuthSessionResponse` (data DTO) follows the Supabase Auth token-response contract:
+  `access_token`, `refresh_token`, `expires_in` (a duration) and `expires_at` (an absolute timestamp).
+  The absolute `expires_at` is used as is; `expires_in` is converted to an absolute deadline at the
+  moment the response is received, using the injectable clock. Missing or non-positive values are mapped to
+  `null` (an explicit `Unknown` expiry) instead of an invented deadline.
+- `AppClock` (core/common) is the only time source for expiry decisions. Production uses
+  `SystemAppClock`; tests inject a fixed clock, so no test depends on the real wall clock.
+- `SessionState`: `SignedOut` | `Authenticated(tokens)` | `RefreshRequired(tokens)`; exposed as a
+  `StateFlow` from `SessionRepository`, so future screens observe session changes without polling.
+- An expired access token with a usable refresh token restores as `RefreshRequired`, **not** signed out,
+  and its persisted refresh token is kept. Phase 1 adds the actual refresh request; until then no access
+  token is sent, so a protected request fails as
+  `AppError.Unauthorized` instead of using stale credentials.
 - `SessionRepository`: `restore()`, `save(tokens)`, `clear()`, `currentAccessToken()`; state and
   storage operations are serialised with a `Mutex` so a clear cannot race a save and leave a stale
-  token on disk.
+  token on disk. `currentAccessToken()` re-checks expiry on every call and returns `null` (moving the
+  state to `RefreshRequired` or `SignedOut`) rather than an expired token.
 - Storage failures are treated as *signed out*, never as a usable session. No authentication,
   registration, refresh or logout UI is implemented — Phase 1 owns that.
 
@@ -105,11 +122,19 @@ AccountTokens → kotlinx JSON → AES/GCM/NoPadding (Android Keystore key) → 
   (`KeyPermanentlyInvalidatedException`) or unreadable JSON clear the corrupted entry and surface
   `SecureStorageException` → `AppError.SecureStorage` → signed out. A key that was permanently
   invalidated is deleted so it can be regenerated safely.
-- `save` uses `SharedPreferences.commit()` and fails loudly if the write is rejected, instead of
-  pretending the session was persisted.
-- Tests cover round-trip, plaintext absence, missing value, corruption, cipher failure, write failure
-  and rejection of an empty access token (`EncryptedTokenStoreTest`). The real Keystore path is
-  device-only and is covered by instrumentation on the emulator, not by JVM tests.
+- `save` and `remove` use `SharedPreferences.commit()` and fail loudly if the write is rejected,
+  instead of pretending the session was persisted or cleared.
+- `clear()` reports failures: it signs the in-memory session out first, deletes the persisted envelope,
+  and also invalidates the Keystore key (deleting the alias). Invalidation stays necessary because a
+  failed removal would otherwise leave a ciphertext that the same key can still decrypt after a restart.
+  Any failure is propagated to the caller; nothing is suppressed.
+- Tests cover round-trip, plaintext absence, missing value, corruption, cipher failure, write failure,
+  removal failure, key invalidation (including when removal fails), restart after a successful logout,
+  restart after a failed cleanup, and rejection of an empty access token.
+- The real Keystore path is device-only and is covered by the instrumentation suite
+  `KeystoreCredentialStoreTest`: a real application context, a generated AES-GCM Keystore key, a unique
+  test key alias and an isolated preferences file, with the preferences and alias removed after each test.
+  No real user token is used.
 
 ## 6. Networking
 
@@ -193,8 +218,14 @@ export SUPABASE_ANON_KEY="YOUR_PUBLIC_ANON_KEY"
 ./gradlew :app:lintDebug
 ```
 
-Instrumentation (`:app:connectedDebugAndroidTest`) needs an emulator/device, which the current
-environment does not provide; results are reported separately from JVM checks.
+Instrumentation (`:app:connectedDebugAndroidTest`) needs an emulator/device. The Android Client CI
+workflow runs it on an Android 30 Google APIs x86_64 emulator (a separate CI job that keeps the existing
+build/unit-test/lint job unchanged). Locally:
+
+```bash
+cd android
+./gradlew :app:connectedDebugAndroidTest
+```
 
 Unit suites:
 

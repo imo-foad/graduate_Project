@@ -44,7 +44,10 @@ fun AlumniConnectApp() {
 
     AppLocalization(language = language) {
         AlumniConnectTheme {
-            AppNavHost()
+            AppNavHost(
+                language = language,
+                onLanguageSelected = container.languagePreferences::setLanguage
+            )
         }
     }
 }

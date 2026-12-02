@@ -1,6 +1,8 @@
 package com.alumniconnect.ai.core.localization
 
+import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -38,12 +40,7 @@ fun AppLocalization(
     val configuration = LocalConfiguration.current
 
     val localizedContext = remember(context, configuration, language) {
-        val locale = Locale.forLanguageTag(language.tag)
-        val localizedConfiguration = Configuration(configuration).apply {
-            setLocale(locale)
-            setLayoutDirection(locale)
-        }
-        context.createConfigurationContext(localizedConfiguration)
+        createLocalizedContext(context, configuration, language)
     }
 
     CompositionLocalProvider(
@@ -53,6 +50,41 @@ fun AppLocalization(
         LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         content = content
     )
+}
+
+/**
+ * موارد لغة محدّدة بغض النظر عن اللغة الفعّالة.
+ *
+ * شاشة العرض التقني (debug فقط) بتستخدمها عشان تعرض العربية والإنجليزية
+ * جنب بعض في نفس الشاشة. بتشارك نفس بناء الـ Context المستخدم في [AppLocalization]
+ * فمفيش مسار تاني لبناء الموارد هيتفرّق عن التطبيق الحقيقي.
+ */
+@Composable
+fun localizedResources(language: AppLanguage): Resources {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration, language) {
+        createLocalizedContext(context, configuration, language).resources
+    }
+}
+
+/**
+ * يبني `Context` بلغة واتجاه محدّدين فوق الـ Configuration الحالي.
+ *
+ * الاتجاه بيتحدد من اللغة نفسها وليس من الجهاز، عشان اختيار العربية يبقى RTL
+ * حتى لو الجهاز إنجليزي والعكس.
+ */
+private fun createLocalizedContext(
+    context: Context,
+    configuration: Configuration,
+    language: AppLanguage
+): Context {
+    val locale = Locale.forLanguageTag(language.tag)
+    val localizedConfiguration = Configuration(configuration).apply {
+        setLocale(locale)
+        setLayoutDirection(locale)
+    }
+    return context.createConfigurationContext(localizedConfiguration)
 }
 
 /**

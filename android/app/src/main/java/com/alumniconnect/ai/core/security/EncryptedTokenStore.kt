@@ -15,6 +15,10 @@ import java.util.Base64
  *
  * لو فك التشفير فشل (مفتاح اتغيّر، أو بيانات تالفة)، بنمسح القيمة التالفة
  * ونرمي [SecureStorageException]، والـ repository بيترجمها لجلسة مسجّلة خروج.
+ *
+ * [clear] بيتعامل مع الحذف كعملية موثّقة: بيحذف الحمولة، وبيبطل مفتاح التشفير
+ * كمان. إبطال المفتاح ضروري لأن حذف التخزين ممكن يفشل؛ من غيره حمولة قديمة
+ * متبقية ممكن تتحوّل لجلسة شغالة بعد إعادة تشغيل التطبيق (نفس مفتاح Keystore).
  */
 class EncryptedTokenStore(
     private val storage: SecureKeyValueStore,
@@ -51,8 +55,23 @@ class EncryptedTokenStore(
         storage.write(KEY_TOKEN_ENVELOPE, Base64.getEncoder().encodeToString(encrypted))
     }
 
-    override suspend fun clear() = withContext(dispatchers.io) {
-        storage.remove(KEY_TOKEN_ENVELOPE)
+    override suspend fun clear(): Unit = withContext(dispatchers.io) {
+        var failure: SecureStorageException? = null
+
+        try {
+            storage.remove(KEY_TOKEN_ENVELOPE)
+        } catch (e: SecureStorageException) {
+            // بنكمل لإبطال المفتاح حتى لو الحذف فشل، وبعدين بنبلّغ عن الفشل.
+            failure = e
+        }
+
+        try {
+            cipher.invalidateKey()
+        } catch (e: SecureStorageException) {
+            if (failure == null) failure = e
+        }
+
+        if (failure != null) throw failure!!
     }
 
     private companion object {

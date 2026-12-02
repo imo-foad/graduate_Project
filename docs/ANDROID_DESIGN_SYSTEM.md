@@ -203,6 +203,11 @@ belong to the feature phases that consume them; the tokens they need already exi
 Compose previews: `DesignSystemPreviews.kt` renders buttons, cards, chips, field, top bar, empty and
 error states in **Arabic RTL and English LTR** so the theme can be reviewed without building screens.
 
+One development-only screen renders the whole identity on a device: `DesignSystemShowcase`
+(`feature/designsystem`) shows every brand colour, the typography roles, the shared components and both
+directions side by side. It is registered at `debug/design-system` only when `BuildConfig.DEBUG` is true
+and is absent from the release navigation graph; it is a technical verification surface, not a product screen.
+
 ## 8. Light and dark themes
 
 The approved design specifies **light only**. Therefore:

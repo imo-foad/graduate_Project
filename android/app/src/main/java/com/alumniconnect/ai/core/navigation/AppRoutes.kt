@@ -21,6 +21,15 @@ object AppRoutes {
     const val NOTIFICATIONS = "notifications"
     const val ADMIN = "admin"
 
+    /**
+     * شاشة العرض التقني لنظام التصميم.
+     *
+     * ليه مسار منفصل؟ لأنها أداة تحقّق بصري للتطوير فقط، وممنوع تكون جزءاً
+     * من تدفّق التنقّل الإنتاجي. مسجّلة في [AppNavHost] لما `BuildConfig.DEBUG`
+     * فقط، فمش موجودة أصلاً في إصدار release.
+     */
+    const val DESIGN_SYSTEM_SHOWCASE = "debug/design-system"
+
     /** اسم وسيط تفاصيل الفرصة، مشترك بين النمط وبناء المسار. */
     const val ARG_OPPORTUNITY_ID = "opportunityId"
 
@@ -43,7 +52,8 @@ object AppRoutes {
         COMPANY,
         NOTIFICATIONS,
         ADMIN,
-        OPPORTUNITY_DETAILS_PATTERN
+        OPPORTUNITY_DETAILS_PATTERN,
+        DESIGN_SYSTEM_SHOWCASE
     )
 }
 

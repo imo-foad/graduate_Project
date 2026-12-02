@@ -51,7 +51,22 @@ Everything CI runs:
   :app:lintDebug
 ```
 
-Instrumentation tests (`:app:connectedDebugAndroidTest`) require an emulator or device.
+Instrumentation tests (`:app:connectedDebugAndroidTest`) require an emulator or device:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
+They cover the real Android Keystore AES-GCM store, navigation (including argument passing and system
+back), the debug-only design system showcase and English/Arabic RTL/LTR switching. The Android Client CI
+workflow runs them on an Android 30 emulator in a separate job.
+
+## Development-only design system showcase
+
+`DesignSystemShowcase` renders the extracted colours, typography, components and both layout directions.
+It is registered at the route `debug/design-system` only when `BuildConfig.DEBUG` is true
+(`AppNavHost(showDesignSystemShowcase = BuildConfig.DEBUG)`), so it does not exist in the release
+navigation graph. No production screen links to it.
 
 ## Supabase client configuration
 

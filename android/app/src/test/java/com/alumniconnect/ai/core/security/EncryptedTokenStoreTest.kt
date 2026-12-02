@@ -102,6 +102,72 @@ class EncryptedTokenStoreTest {
 
         assertTrue(failure is SecureStorageException)
     }
+
+    @Test
+    fun clearInvalidatesTheEncryptionKey() = runTest(dispatcher) {
+        val cipher = InvalidatableCipher()
+        val store = EncryptedTokenStore(storage, cipher, dispatchers)
+        store.save(AccountTokens(accessToken = "token"))
+
+        store.clear()
+
+        assertTrue(cipher.invalidated)
+    }
+
+    @Test
+    fun removalFailureIsReportedAfterCleanupAttempt() = runTest(dispatcher) {
+        val store = EncryptedTokenStore(FailingRemovalSecureKeyValueStore(), ReversingCipher(), dispatchers)
+
+        val failure = runCatching { store.clear() }.exceptionOrNull()
+
+        assertTrue(failure is SecureStorageException)
+    }
+
+    @Test
+    fun keyIsInvalidatedEvenWhenRemovalFails() = runTest(dispatcher) {
+        val cipher = InvalidatableCipher()
+        val store = EncryptedTokenStore(FailingRemovalSecureKeyValueStore(), cipher, dispatchers)
+
+        runCatching { store.clear() }
+
+        assertTrue(cipher.invalidated)
+    }
+
+    @Test
+    fun restartAfterSuccessfulLogoutDoesNotRestoreTheSession() = runTest(dispatcher) {
+        val store = EncryptedTokenStore(storage, ReversingCipher(), dispatchers)
+        store.save(AccountTokens(accessToken = "token"))
+        store.clear()
+
+        val restarted = EncryptedTokenStore(storage, ReversingCipher(), dispatchers)
+
+        assertNull(restarted.read())
+    }
+
+    @Test
+    fun restartAfterFailedCleanupDoesNotRestoreTheSession() = runTest(dispatcher) {
+        // الحذف فشل والحمولة القديمة لسه في التخزين، لكن المفتاح اتبطّل — فمش
+        // ممكن الحمولة دي تتحوّل لجلسة شغالة بعد إعادة تشغيل التطبيق.
+        val cipher = InvalidatableCipher()
+        val failingStorage = KeepValueOnRemoveFailureStore()
+        val store = EncryptedTokenStore(failingStorage, cipher, dispatchers)
+        store.save(AccountTokens(accessToken = "token"))
+
+        val cleanupFailure = runCatching { store.clear() }.exceptionOrNull()
+
+        assertTrue(cleanupFailure is SecureStorageException)
+        assertTrue(failingStorage.values.isNotEmpty())
+
+        val restarted = EncryptedTokenStore(failingStorage, cipher, dispatchers)
+        val readFailure = runCatching { restarted.read() }.exceptionOrNull()
+        val secondFailure = runCatching { restarted.read() }.exceptionOrNull()
+
+        assertTrue(readFailure is SecureStorageException)
+        // الحذف التاني فشل كمان، فالحمولة لسه موجودة — لكنها غير قابلة للفك
+        // بالمفتاح المبطّل، فمش ممكن تتحوّل لجلسة شغالة في أي إعادة تشغيل.
+        assertTrue(secondFailure is SecureStorageException)
+        assertTrue(failingStorage.values.isNotEmpty())
+    }
 }
 
 private class FakeDispatchers(private val dispatcher: CoroutineDispatcher) : AppDispatchers {
@@ -132,6 +198,29 @@ private class FailingSecureKeyValueStore : SecureKeyValueStore {
     override fun remove(key: String) = Unit
 }
 
+private class FailingRemovalSecureKeyValueStore : SecureKeyValueStore {
+    override fun read(key: String): String? = null
+    override fun write(key: String, value: String) = Unit
+    override fun remove(key: String) {
+        throw SecureStorageException("disk unavailable")
+    }
+}
+
+/** بيحاكي prefs اللي بترفض الحذف بس مش بتضيّع القيمة القديمة. */
+private class KeepValueOnRemoveFailureStore : SecureKeyValueStore {
+    val values = mutableMapOf<String, String>()
+
+    override fun read(key: String): String? = values[key]
+
+    override fun write(key: String, value: String) {
+        values[key] = value
+    }
+
+    override fun remove(key: String) {
+        throw SecureStorageException("disk unavailable")
+    }
+}
+
 /**
  * بديل اختباري بسيط للتشفير (عكس البايتات) — مش تشفير إنتاجي،
  * والغرض فقط التحقق من تدفق التخزين. التشفير الحقيقي هو [KeystoreSecretCipher].
@@ -148,4 +237,26 @@ private class AlwaysFailingCipher : SecretCipher {
 
     override fun decrypt(payload: ByteArray): ByteArray =
         throw SecureStorageException("key invalidated")
+}
+
+/** تشفير بيتتبطّل فعلاً، عشان نتحقق من سلوك المفتاح بعد تسجيل الخروج. */
+private class InvalidatableCipher : SecretCipher {
+    private val delegate = ReversingCipher()
+
+    var invalidated: Boolean = false
+        private set
+
+    override fun encrypt(plaintext: ByteArray): ByteArray {
+        if (invalidated) throw SecureStorageException("key invalidated")
+        return delegate.encrypt(plaintext)
+    }
+
+    override fun decrypt(payload: ByteArray): ByteArray {
+        if (invalidated) throw SecureStorageException("key invalidated")
+        return delegate.decrypt(payload)
+    }
+
+    override fun invalidateKey() {
+        invalidated = true
+    }
 }

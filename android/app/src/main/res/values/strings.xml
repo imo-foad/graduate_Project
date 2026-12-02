@@ -78,7 +78,7 @@
     <string name="showcase_direction_english">English — LTR</string>
     <string name="showcase_direction_start">Start</string>
     <string name="showcase_direction_end">End</string>
-    <string name="auth_notice_account_already_confirmed">This account's email is already confirmed. Sign in with the password used for that account.</string>
+    <string name="auth_notice_account_already_confirmed">This account\'s email is already confirmed. Sign in with the password used for that account.</string>
 
     <!-- Phase 1 authentication -->
     <string name="auth_institute_name">Modern Education Technology Institute</string>
@@ -87,7 +87,7 @@
     <string name="auth_identifier_hint">Email address or phone number</string>
     <string name="auth_password">Password</string>
     <string name="auth_sign_in">Sign in</string>
-    <string name="auth_no_account">Don't have an account?</string>
+    <string name="auth_no_account">Don\'t have an account?</string>
     <string name="auth_create_account_link">Create account</string>
     <string name="auth_register_title">Create your account</string>
     <string name="auth_full_name">Full name</string>
@@ -106,7 +106,7 @@
     <string name="auth_resend_attempts">Resend attempts remaining: %1$d</string>
     <string name="auth_resend_after">You can resend in %1$d seconds</string>
     <string name="auth_resend">Resend confirmation email</string>
-    <string name="auth_authenticated_title">You're signed in</string>
+    <string name="auth_authenticated_title">You\'re signed in</string>
     <string name="auth_authenticated_body">Your account is authenticated. Choose from the identities linked to your account.</string>
     <string name="auth_identity_unavailable">Identity information is temporarily unavailable.</string>
     <string name="auth_identity_student">Student</string>
@@ -119,7 +119,7 @@
     <string name="auth_identity_unknown_status">Unknown status</string>
     <string name="auth_logout">Sign out</string>
     <string name="auth_session_recovery_title">Session needs attention</string>
-    <string name="auth_session_recovery_body">We couldn't restore your session. Check your connection and try again, or sign out.</string>
+    <string name="auth_session_recovery_body">We could not restore your session. Check your connection and try again, or sign out.</string>
     <string name="auth_retry_session">Retry session</string>
     <string name="auth_logout_failed_title">Sign out incomplete</string>
     <string name="auth_logout_failed_body">Secure session data could not be cleared. Retry to finish signing out.</string>
@@ -132,7 +132,7 @@
     <string name="auth_error_synthetic_not_found">This demo identity code was not found.</string>
     <string name="auth_error_resend_cooldown">Please wait before requesting another confirmation email.</string>
     <string name="auth_error_resend_limit">The confirmation email attempt limit has been reached.</string>
-    <string name="auth_error_confirmation_request">We couldn't request a confirmation email. Please try again later.</string>
+    <string name="auth_error_confirmation_request">We could not request a confirmation email. Please try again later.</string>
     <string name="auth_error_registry_unavailable">The demo identity registry is temporarily unavailable.</string>
     <string name="auth_error_account_unavailable">This account is currently unavailable.</string>
     <string name="auth_error_confirmation_not_verified">Confirm your email before continuing.</string>

@@ -7,42 +7,36 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * الجسم الموحّد لأخطاء الباك إند.
+ * The backend emits several error shapes:
+ * - Edge Functions: { "code": "SYNTHETIC_IDENTITY_NOT_FOUND" }
+ * - PostgREST: { "code": "42501", "message": ... }
+ * - GoTrue: { "code": 400, "error_code": "refresh_token_not_found", "msg": ... }
  *
- * عقد الباك إند بيرجّع أشكال مختلفة حسب المصدر:
- * - Edge Functions: `{ "code": "SYNTHETIC_IDENTITY_NOT_FOUND", ... }`
- * - PostgREST: `{ "code": "42501", "message": ..., "hint": ... }`
- * - GoTrue: `{ "code": 401, "msg": ... }` أو `{ "error": "...", "error_description": ... }`
- *
- * عشان كده [code] و[error] من نوع [JsonElement]: نفس الحقل بييجي نص أو رقم.
- * بنستخدم الأكواد فقط للتفريع، ومش بنعرض [message] الخام للمستخدم.
+ * Numeric transport codes remain available as a final fallback for legacy callers, but the
+ * explicit string error_code is preferred so GoTrue's numeric code cannot hide the real error.
  */
 @Serializable
 data class ApiErrorBody(
     val code: JsonElement? = null,
     val error: JsonElement? = null,
+    @SerialName("error_code") val errorCode: JsonElement? = null,
     val message: String? = null,
     val msg: String? = null,
     @SerialName("error_description") val errorDescription: String? = null,
     @SerialName("retry_after_seconds") val retryAfterSeconds: JsonElement? = null
 )
 
-/** كود الخطأ الثابت، أو `null` لو الجسم مش فيه كود صالح. */
 fun ApiErrorBody?.stableCode(): String? =
-    this?.code?.asTrimmedText() ?: this?.error?.asTrimmedText()
+    this?.errorCode.asTrimmedText()
+        ?: this?.error.asTrimmedText()
+        ?: this?.code.asTrimmedText()
 
-/** مدة الانتظار المعلنة من الباك إند لحد الطلبات (429). */
 fun ApiErrorBody?.retryAfterSecondsValue(): Long? =
     (this?.retryAfterSeconds as? JsonPrimitive)?.content?.toLongOrNull()
 
-/** يحوّل [JsonPrimitive] لنص منزوع المسافات، ويرجّع `null` للقيم الفارغة أو غير البدائية. */
-private fun JsonElement?.asTrimmedText(): String? {
-    val primitive = this as? JsonPrimitive ?: return null
-    if (!primitive.isString && primitive.content.isBlank()) return null
-    return primitive.content.trim().takeIf { it.isNotEmpty() }
-}
+private fun JsonElement?.asTrimmedText(): String? =
+    (this as? JsonPrimitive)?.content?.trim()?.takeIf(String::isNotEmpty)
 
-/** يقرأ جسم الخطأ دون أن يفشل الطلب لو الجسم غير متوافق. */
 fun parseApiErrorBody(rawBody: String?, json: Json): ApiErrorBody? {
     val body = rawBody?.trim().orEmpty()
     if (body.isEmpty() || body == "null") return null

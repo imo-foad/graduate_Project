@@ -1,7 +1,9 @@
 package com.alumniconnect.ai.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -10,37 +12,90 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.alumniconnect.ai.BuildConfig
 import com.alumniconnect.ai.R
+import com.alumniconnect.ai.core.common.AppClock
 import com.alumniconnect.ai.core.localization.AppLanguage
 import com.alumniconnect.ai.core.localization.appString
+import com.alumniconnect.ai.feature.auth.domain.AuthRepository
+import com.alumniconnect.ai.feature.auth.presentation.AuthUiEvent
+import com.alumniconnect.ai.feature.auth.presentation.AuthViewModel
+import com.alumniconnect.ai.feature.auth.presentation.AuthViewModelFactory
+import com.alumniconnect.ai.feature.auth.presentation.EmailConfirmationScreen
+import com.alumniconnect.ai.feature.auth.presentation.LoginScreen
+import com.alumniconnect.ai.feature.auth.presentation.RegistrationScreen
 import com.alumniconnect.ai.feature.designsystem.DesignSystemShowcase
 
-/**
- * الرسم البياني الوحيد للتنقّل.
- *
- * ليه `startDestination` وسيط؟ لأن اختيار وجهة البداية (تسجيل الدخول أو المجتمع)
- * قرار خاص بالمصادقة في المرحلة القادمة. لغاية ما الجلسة تتوفر، البداية على
- * المجتمع المؤقت، وكل شاشات المصادقة مسجّلة وجاهزة للانتقال لها.
- *
- * الوجهات هنا مؤقتة عمداً: الغرض إثبات إن التنقّل والرجوع والوسائط شغالين.
- *
- * [showDesignSystemShowcase] هو حارس الإصدار: القيمة الافتراضية `BuildConfig.DEBUG`
- * فمسار العرض التقني بيتسجّل في debug فقط، ومش موجود في رسم release أصلاً، مش
- * مخفي أو محمي بشرط داخلي.
- */
 @Composable
 fun AppNavHost(
+    authRepository: AuthRepository,
+    clock: AppClock,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = AppRoutes.FEED,
+    confirmationUri: String? = null,
+    onConfirmationUriConsumed: () -> Unit = {},
     language: AppLanguage = AppLanguage.DEFAULT,
     onLanguageSelected: (AppLanguage) -> Unit = {},
     showDesignSystemShowcase: Boolean = BuildConfig.DEBUG
 ) {
+    val authViewModel: AuthViewModel = viewModel(
+        factory = AuthViewModelFactory(authRepository, clock)
+    )
+
+    LaunchedEffect(authViewModel) {
+        authViewModel.events.collect { event ->
+            when (event) {
+                AuthUiEvent.RegistrationSubmitted ->
+                    navController.navigate(AppRoutes.EMAIL_CONFIRMATION) {
+                        launchSingleTop = true
+                    }
+                AuthUiEvent.AccountAlreadyConfirmed ->
+                    navController.navigate(AppRoutes.SIGN_IN) {
+                        popUpTo(AppRoutes.SIGN_IN) { inclusive = false }
+                        launchSingleTop = true
+                    }
+            }
+        }
+    }
+
+    LaunchedEffect(confirmationUri) {
+        if (!confirmationUri.isNullOrBlank()) {
+            navController.navigate(AppRoutes.EMAIL_CONFIRMATION) {
+                launchSingleTop = true
+            }
+            authViewModel.handleConfirmationCallback(confirmationUri)
+            onConfirmationUriConsumed()
+        }
+    }
+
     NavHost(
         navController = navController,
-        startDestination = startDestination,
+        startDestination = AppRoutes.SIGN_IN,
         modifier = modifier
     ) {
+        composable(AppRoutes.SIGN_IN) {
+            LoginScreen(
+                viewModel = authViewModel,
+                onCreateAccount = {
+                    navController.navigate(AppRoutes.REGISTER) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(AppRoutes.REGISTER) {
+            RegistrationScreen(
+                viewModel = authViewModel,
+                onBack = navController::navigateUp
+            )
+        }
+
+        composable(AppRoutes.EMAIL_CONFIRMATION) {
+            EmailConfirmationScreen(
+                viewModel = authViewModel,
+                onBack = navController::navigateUp
+            )
+        }
+
         composable(AppRoutes.FEED) {
             PlaceholderScreen(
                 title = appString(R.string.nav_feed),
@@ -90,27 +145,6 @@ fun AppNavHost(
         composable(AppRoutes.ADMIN) {
             PlaceholderScreen(
                 title = appString(R.string.nav_admin),
-                onBack = navController::navigateUp
-            )
-        }
-
-        composable(AppRoutes.SIGN_IN) {
-            PlaceholderScreen(
-                title = appString(R.string.nav_sign_in),
-                onBack = navController::navigateUp
-            )
-        }
-
-        composable(AppRoutes.REGISTER) {
-            PlaceholderScreen(
-                title = appString(R.string.nav_register),
-                onBack = navController::navigateUp
-            )
-        }
-
-        composable(AppRoutes.EMAIL_CONFIRMATION) {
-            PlaceholderScreen(
-                title = appString(R.string.nav_email_confirmation),
                 onBack = navController::navigateUp
             )
         }

@@ -18,16 +18,14 @@ class AlumniConnectLaunchTest {
 
     @Before
     fun resetLanguageToEnglish() {
-        // اسم التطبيق متعرب؛ بنضبط اللغة عشان الاختبار ما يعتمدش على اختبار سابق.
         ApplicationProvider.getApplicationContext<AlumniConnectApplication>()
             .container.languagePreferences.setLanguage(AppLanguage.ENGLISH)
         composeRule.waitForIdle()
     }
 
     @Test
-    fun launchShowsTheTemporaryAppNameSmokeTest() {
-        composeRule
-            .onNodeWithText("Alumni Connect AI")
-            .assertIsDisplayed()
+    fun launchShowsThePhaseOneSignInScreen() {
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
     }
 }

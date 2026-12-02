@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -54,7 +55,7 @@ class AuthScreensTest {
         }
 
         composeRule.onNodeWithText("تسجيل الدخول").assertIsDisplayed()
-        composeRule.onAllNodesWithText("كلمة المرور").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("كلمة المرور").assertCountEquals(2)
         composeRule.onNodeWithText("إنشاء حساب جديد").assertIsDisplayed()
     }
 

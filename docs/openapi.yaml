@@ -71,6 +71,26 @@ components:
         record_source:
           type: string
           enum: [SYNTHETIC_SEED, INSTITUTION_PROVIDER, MANUAL_ADMIN]
+    GraduationProjectStudent:
+      type: object
+      required: [project_id, student_profile_id, student_name]
+      properties:
+        project_id: { type: string, format: uuid }
+        student_profile_id: { type: string, format: uuid, description: Synthetic profile identifier; private profile fields are not exposed. }
+        student_name: { type: string, description: Trusted display-name snapshot maintained by the university registry. }
+    GraduationProject:
+      type: object
+      required: [id, title, term, status, progress_percent, students]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        term: { type: string }
+        status: { type: string, enum: [in_progress, completed] }
+        progress_percent: { type: integer, minimum: 0, maximum: 100 }
+        students:
+          type: array
+          description: Student name snapshots for this supervisor-owned project.
+          items: { $ref: '#/components/schemas/GraduationProjectStudent' }
     Opportunity:
       type: object
       properties:
@@ -1112,6 +1132,46 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/FacultyAcademicRecord'
+  /rest/v1/graduation_projects:
+    get:
+      summary: Read graduation projects supervised by the authenticated faculty member.
+      description: RLS scopes rows to supervisor_profile_id = auth.uid(). The embedded students relation contains trusted name snapshots only.
+      responses:
+        '200':
+          description: Projects assigned to the caller (possibly an empty array).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GraduationProject'
+    patch:
+      summary: Approve completion of one own in-progress graduation project.
+      description: Only status and progress_percent may be updated by authenticated clients. The row must belong to auth.uid() and still be in_progress; approval sets completed and 100. Project creation, reassignment, membership changes, and deletion are service-role only.
+      responses:
+        '200':
+          description: Updated project rows (zero rows when the project is not owned by the caller or is no longer in progress).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GraduationProject'
+        4XX:
+          $ref: '#/components/responses/BusinessError'
+  /rest/v1/graduation_project_students:
+    get:
+      summary: Read student name snapshots for projects supervised by the authenticated faculty member.
+      description: Membership rows are visible only when their parent graduation project belongs to auth.uid(). Student private profile fields are never joined or exposed.
+      responses:
+        '200':
+          description: Membership rows for the caller's supervised projects (possibly an empty array).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GraduationProjectStudent'
   /rest/v1/skills:
     get:
       summary: Skills dictionary (read-only)

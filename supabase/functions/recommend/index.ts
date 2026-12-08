@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
   const result = await runRecommend({
     async cacheState() {
       const [profileState, recommendationCount, outdatedModels] = await Promise.all([
-        userClient.from("graduate_profiles").select("recommendations_dirty").single(),
+        userClient.from("graduate_profiles").select("recommendations_dirty").maybeSingle(),
         userClient.from("recommendations").select("id", { count: "exact", head: true }),
         userClient.from("recommendations").select("id", { count: "exact", head: true })
           .neq("model_version", MODEL_VERSION),

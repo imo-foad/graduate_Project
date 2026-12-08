@@ -72,9 +72,9 @@ const idTokens = (id: string) => id.toLowerCase().replace(/_/g, " ");
 
 // Lexical stand-in for embedding similarity (ASSUMPTION B4): cosine over token sets, scaled so 0.4 => 1.
 function semanticProxy(g: GraduateInput, o: OpportunityInput): number | null {
-  const gText = [g.major, g.department, ...g.career_interests, ...(g.inferred_career_paths ?? []), ...g.skills.map((s) => idTokens(s.skill_id))]
+  const gText = [g.major, g.department, ...(g.career_interests ?? []), ...(g.inferred_career_paths ?? []), ...(g.skills ?? []).map((s) => idTokens(s.skill_id))]
     .filter(Boolean).join(" ");
-  const oText = [o.title, o.description, ...(o.target_fields ?? []), ...o.skills.map((s) => idTokens(s.skill_id))]
+  const oText = [o.title, o.description, ...(o.target_fields ?? []), ...(o.skills ?? []).map((s) => idTokens(s.skill_id))]
     .filter(Boolean).join(" ");
   const a = tokens(gText), b = tokens(oText);
   if (a.size === 0 || b.size === 0) return null;
@@ -110,9 +110,9 @@ function majorScore(g: GraduateInput, o: OpportunityInput): number | null {
   return matchesAny(fields, own) ? 1 : 0;
 }
 function interestScore(g: GraduateInput, o: OpportunityInput): number | null {
-  const interests = [...g.career_interests, ...(g.inferred_career_paths ?? []).map(idTokens)];
+  const interests = [...(g.career_interests ?? []), ...(g.inferred_career_paths ?? []).map(idTokens)];
   if (interests.length === 0) return null;
-  const hay = [...(o.target_fields ?? []), o.title, ...o.skills.map((s) => idTokens(s.skill_id))];
+  const hay = [...(o.target_fields ?? []), o.title, ...(o.skills ?? []).map((s) => idTokens(s.skill_id))];
   return matchesAny(interests, hay) ? 1 : 0;
 }
 function interactionScore(g: GraduateInput, o: OpportunityInput): number | null {

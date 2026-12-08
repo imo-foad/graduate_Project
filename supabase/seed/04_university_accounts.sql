@@ -738,4 +738,38 @@ do $role_guard$ begin
       where p.phone between '+12125550100' and '+12125550139' and h.identity_type='GRADUATE')
       then raise exception 'SYNTHETIC_COHORT_MUST_NOT_HAVE_GRADUATE_IDENTITY'; end if;
   end $role_guard$;
+
+insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
+select 'faculty-project-0001',f.profile_id,'لوحة متابعة التدريب العملي','الفصل الدراسي الأول 2026/2027','in_progress',65
+from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0001'
+on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
+term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+select (select id from public.graduation_projects where seed_key='faculty-project-0001'),s.profile_id,p.full_name
+from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+where s.institution_ref in ('SYNTH-STU-0001','SYNTH-STU-0002')
+on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
+
+insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
+select 'faculty-project-0002',f.profile_id,'تحليل البيانات الأكاديمية','الفصل الدراسي الأول 2026/2027','in_progress',40
+from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0001'
+on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
+term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+select (select id from public.graduation_projects where seed_key='faculty-project-0002'),s.profile_id,p.full_name
+from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+where s.institution_ref='SYNTH-STU-0003'
+on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
+
+insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
+select 'faculty-project-0003',f.profile_id,'نظام توصية المقررات','العام الدراسي 2025/2026','completed',100
+from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0002'
+on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
+term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+select (select id from public.graduation_projects where seed_key='faculty-project-0003'),s.profile_id,p.full_name
+from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+where s.institution_ref in ('SYNTH-STU-0004','SYNTH-STU-0005')
+on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
+
 commit;

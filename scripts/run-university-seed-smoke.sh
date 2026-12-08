@@ -106,13 +106,18 @@ echo "=== starting disposable local Supabase stack"
 START_LOG="$(mktemp)"
 START_STATUS=0
 supabase start >"$START_LOG" 2>&1 || START_STATUS=$?
-rm -f "$START_LOG"
-START_LOG=""
 if [ "$START_STATUS" -ne 0 ]; then
-  echo "Supabase local startup failed (exit $START_STATUS; startup output intentionally not retained)" >&2
+  cp "$START_LOG" "$LOG_DIR/supabase-start.log"
+  redact_ci_file "$LOG_DIR/supabase-start.log"
+  echo "Supabase local startup failed (exit $START_STATUS); redacted diagnostic tail:" >&2
+  tail -n 60 "$LOG_DIR/supabase-start.log" >&2
+  rm -f "$START_LOG"
+  START_LOG=""
   exit "$START_STATUS"
 fi
-echo "Supabase local stack started; startup output intentionally not retained."
+rm -f "$START_LOG"
+START_LOG=""
+echo "Supabase local stack started."
 
 echo "=== applying a clean database reset (all migrations)"
 supabase db reset 2>&1 | tee "$LOG_DIR/university-seed-db-reset.log"

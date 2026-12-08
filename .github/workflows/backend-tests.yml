@@ -95,6 +95,7 @@ jobs:
             .ci-logs/university-seed-functions-serve.log
             .ci-logs/cv-parser-evaluation.log
             .ci-logs/cv-parser-evaluation.json
+            .ci-logs/supabase-start.log
             .ci-logs/supabase-stop.log
           include-hidden-files: true
           if-no-files-found: warn

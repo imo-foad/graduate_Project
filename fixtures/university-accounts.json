@@ -439,5 +439,42 @@
       "phone": "+12125550139",
       "admin_role": "PLATFORM_ADMIN"
     }
+  ],
+  "graduation_projects": [
+    {
+      "seed_key": "faculty-project-0001",
+      "supervisor_institution_ref": "SYNTH-FAC-0001",
+      "title": "لوحة متابعة التدريب العملي",
+      "term": "الفصل الدراسي الأول 2026/2027",
+      "status": "in_progress",
+      "progress_percent": 65,
+      "students": [
+        "SYNTH-STU-0001",
+        "SYNTH-STU-0002"
+      ]
+    },
+    {
+      "seed_key": "faculty-project-0002",
+      "supervisor_institution_ref": "SYNTH-FAC-0001",
+      "title": "تحليل البيانات الأكاديمية",
+      "term": "الفصل الدراسي الأول 2026/2027",
+      "status": "in_progress",
+      "progress_percent": 40,
+      "students": [
+        "SYNTH-STU-0003"
+      ]
+    },
+    {
+      "seed_key": "faculty-project-0003",
+      "supervisor_institution_ref": "SYNTH-FAC-0002",
+      "title": "نظام توصية المقررات",
+      "term": "العام الدراسي 2025/2026",
+      "status": "completed",
+      "progress_percent": 100,
+      "students": [
+        "SYNTH-STU-0004",
+        "SYNTH-STU-0005"
+      ]
+    }
   ]
 }

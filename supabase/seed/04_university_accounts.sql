@@ -744,10 +744,16 @@ select 'faculty-project-0001',f.profile_id,'لوحة متابعة التدريب
 from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0001'
 on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
 term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+delete from public.graduation_project_students where project_id=(select id from public.graduation_projects where seed_key='faculty-project-0001');
 insert into public.graduation_project_students(project_id,student_profile_id,student_name)
 select (select id from public.graduation_projects where seed_key='faculty-project-0001'),s.profile_id,p.full_name
 from public.student_academic_records s join public.profiles p on p.id=s.profile_id
-where s.institution_ref in ('SYNTH-STU-0001','SYNTH-STU-0002')
+where s.institution_ref='SYNTH-STU-0001' and (select id from public.graduation_projects where seed_key='faculty-project-0001') is not null
+on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
+insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+select (select id from public.graduation_projects where seed_key='faculty-project-0001'),s.profile_id,p.full_name
+from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+where s.institution_ref='SYNTH-STU-0002' and (select id from public.graduation_projects where seed_key='faculty-project-0001') is not null
 on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
 
 insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
@@ -755,10 +761,11 @@ select 'faculty-project-0002',f.profile_id,'تحليل البيانات الأك
 from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0001'
 on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
 term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+delete from public.graduation_project_students where project_id=(select id from public.graduation_projects where seed_key='faculty-project-0002');
 insert into public.graduation_project_students(project_id,student_profile_id,student_name)
 select (select id from public.graduation_projects where seed_key='faculty-project-0002'),s.profile_id,p.full_name
 from public.student_academic_records s join public.profiles p on p.id=s.profile_id
-where s.institution_ref='SYNTH-STU-0003'
+where s.institution_ref='SYNTH-STU-0003' and (select id from public.graduation_projects where seed_key='faculty-project-0002') is not null
 on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
 
 insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
@@ -766,10 +773,16 @@ select 'faculty-project-0003',f.profile_id,'نظام توصية المقررات
 from public.faculty_academic_records f where f.institution_ref='SYNTH-FAC-0002'
 on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
 term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;
+delete from public.graduation_project_students where project_id=(select id from public.graduation_projects where seed_key='faculty-project-0003');
 insert into public.graduation_project_students(project_id,student_profile_id,student_name)
 select (select id from public.graduation_projects where seed_key='faculty-project-0003'),s.profile_id,p.full_name
 from public.student_academic_records s join public.profiles p on p.id=s.profile_id
-where s.institution_ref in ('SYNTH-STU-0004','SYNTH-STU-0005')
+where s.institution_ref='SYNTH-STU-0004' and (select id from public.graduation_projects where seed_key='faculty-project-0003') is not null
+on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
+insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+select (select id from public.graduation_projects where seed_key='faculty-project-0003'),s.profile_id,p.full_name
+from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+where s.institution_ref='SYNTH-STU-0005' and (select id from public.graduation_projects where seed_key='faculty-project-0003') is not null
 on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;
 
 commit;

@@ -64,6 +64,28 @@ export function validateUniversityFixtures(d) {
   if(gpas.size!==20) errors.push("all 20 student GPAs must be distinct");
   if(tracks.size<5) errors.push("students must cover at least five approved academic tracks");
   for(const f of d.faculty) if(!f.department || !f.specialization || !FACULTY_TITLES.includes(f.academic_title)) errors.push(`${f.seed_key}: invalid faculty department/specialization/title`);
+
+  const facultyRefs = new Set(d.faculty.map(f => f.institution_ref));
+  const studentRefs = new Set(d.students.map(s => s.institution_ref));
+  const projectKeys = new Set();
+  if (!Array.isArray(d.graduation_projects) || d.graduation_projects.length === 0) {
+    errors.push("at least one synthetic graduation project is required");
+  } else {
+    for (const project of d.graduation_projects) {
+      if (!project.seed_key || projectKeys.has(project.seed_key)) errors.push(`missing/duplicate graduation project seed_key: ${project.seed_key}`);
+      projectKeys.add(project.seed_key);
+      if (!facultyRefs.has(project.supervisor_institution_ref)) errors.push(`${project.seed_key}: unknown faculty supervisor`);
+      if (!project.title || project.title.trim().length === 0 || !project.term || project.term.trim().length === 0) errors.push(`${project.seed_key}: title and term are required`);
+      if (!["in_progress", "completed"].includes(project.status)) errors.push(`${project.seed_key}: invalid project status`);
+      if (!Number.isInteger(project.progress_percent) || project.progress_percent < 0 || project.progress_percent > 100) errors.push(`${project.seed_key}: progress must be 0..100`);
+      if (project.status === "completed" && project.progress_percent !== 100) errors.push(`${project.seed_key}: completed projects must be 100 percent`);
+      if (!Array.isArray(project.students) || project.students.length === 0) errors.push(`${project.seed_key}: at least one student is required`);
+      if (Array.isArray(project.students)) {
+        if (new Set(project.students).size !== project.students.length) errors.push(`${project.seed_key}: duplicate student membership`);
+        for (const studentRef of project.students) if (!studentRefs.has(studentRef)) errors.push(`${project.seed_key}: unknown student ${studentRef}`);
+      }
+    }
+  }
   return errors;
 }
 
@@ -188,6 +210,22 @@ on conflict (opportunity_id) do update set venue = excluded.venue, target_audien
     s4.push(`insert into private.platform_admins(user_id,is_active)
       select p.id,true from public.profiles p where p.phone=${q(a.phone)}
       on conflict(user_id) do update set is_active=true;`);
+  }
+  for (const project of university.graduation_projects) {
+    const projectId = `(select id from public.graduation_projects where seed_key = ${q(project.seed_key)})`;
+    s4.push(`insert into public.graduation_projects(seed_key,supervisor_profile_id,title,term,status,progress_percent)
+      select ${q(project.seed_key)},f.profile_id,${q(project.title)},${q(project.term)},${q(project.status)},${project.progress_percent}
+      from public.faculty_academic_records f where f.institution_ref=${q(project.supervisor_institution_ref)}
+      on conflict(seed_key) do update set supervisor_profile_id=excluded.supervisor_profile_id,title=excluded.title,
+      term=excluded.term,status=excluded.status,progress_percent=excluded.progress_percent;`);
+    s4.push(`delete from public.graduation_project_students where project_id=${projectId};`);
+    for (const studentRef of project.students) {
+      s4.push(`insert into public.graduation_project_students(project_id,student_profile_id,student_name)
+        select ${projectId},s.profile_id,p.full_name
+        from public.student_academic_records s join public.profiles p on p.id=s.profile_id
+        where s.institution_ref=${q(studentRef)} and ${projectId} is not null
+        on conflict(project_id,student_profile_id) do update set student_name=excluded.student_name;`);
+    }
   }
   s4.push(`do $role_guard$ begin
     if exists(select 1 from public.profiles p join public.graduate_profiles gp on gp.profile_id=p.id where p.phone between '+12125550100' and '+12125550139')

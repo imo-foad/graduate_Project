@@ -235,7 +235,7 @@ class Scripts(unittest.TestCase):
         pgtap = code(open(os.path.join(ROOT, "supabase/tests/database/21_cv_cleanup_lifecycle.test.sql")).read())
         migration = code(open(os.path.join(ROOT, "supabase/migrations/0040_cv_storage_path_retirement_and_locking.sql")).read())
         race = code(open(os.path.join(ROOT, "tests/db/cv-cleanup-concurrency.sh")).read())
-        for needle in ("21_cv_cleanup_lifecycle", "22_admin_mobile_read_contracts", "22_registration_email_idempotency", "23_profile_career_management", "Files=25", "bash tests/db/cv-cleanup-concurrency.sh", "23_social_multi_actor_media_sharing"):
+        for needle in ("21_cv_cleanup_lifecycle", "22_admin_mobile_read_contracts", "22_registration_email_idempotency", "23_profile_career_management", "Files=26", "bash tests/db/cv-cleanup-concurrency.sh", "23_social_multi_actor_media_sharing"):
             self.assertIn(needle, runner)
         self.assertIn("tests/integration/cv-cleanup.integration.mjs", local)
         self.assertIn("createdUsers.push(targetId)", integration)
@@ -275,7 +275,7 @@ class Scripts(unittest.TestCase):
         migration = code(open(os.path.join(ROOT, "supabase/migrations/0044_profile_career_management_security.sql")).read())
         pgtap = code(open(os.path.join(ROOT, "supabase/tests/database/23_profile_career_management.test.sql")).read())
         self.assertIn("23_profile_career_management", runner)
-        self.assertIn("Files=25", runner)
+        self.assertIn("Files=26", runner)
         self.assertIn("revoke update (avatar_url) on public.profiles from authenticated", migration)
         self.assertIn("GRADUATE_PROFILE_REQUIRED", migration)
         self.assertIn("graduate_profiles", migration)

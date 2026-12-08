@@ -870,7 +870,7 @@ components:
         HTTP status mirrors the business meaning; body.message is a stable code.
         401 UNAUTHENTICATED.
         403 ADMIN_REQUIRED, NOT_COMPANY_MEMBER, GRADUATE_PROFILE_REQUIRED.
-        404 OPPORTUNITY_NOT_FOUND, APPLICATION_NOT_FOUND, REGISTRATION_NOT_FOUND, CV_NOT_FOUND, COMPANY_NOT_FOUND, USER_NOT_FOUND, MEMBERSHIP_NOT_FOUND, JOB_NOT_FOUND, RECOMMENDATION_NOT_FOUND, CV_SUGGESTION_NOT_FOUND, ACCOUNT_DELETION_REQUEST_NOT_FOUND, ADMIN_MEMBERSHIP_NOT_FOUND, IDENTITY_NOT_FOUND.
+        404 OPPORTUNITY_NOT_FOUND, APPLICATION_NOT_FOUND, REGISTRATION_NOT_FOUND, CV_NOT_FOUND, COMPANY_NOT_FOUND, COMPANY_OWNER_NOT_FOUND, USER_NOT_FOUND, MEMBERSHIP_NOT_FOUND, JOB_NOT_FOUND, RECOMMENDATION_NOT_FOUND, CV_SUGGESTION_NOT_FOUND, ACCOUNT_DELETION_REQUEST_NOT_FOUND, ADMIN_MEMBERSHIP_NOT_FOUND, IDENTITY_NOT_FOUND.
         409 ALREADY_APPLIED, ALREADY_REGISTERED, ALREADY_CANCELLED, EVENT_FULL, CURRENT_JOB_CONFLICT, LAST_ACTIVE_ADMIN, ADMIN_ACCOUNT_REQUIRES_MANUAL_TRANSFER, ACCOUNT_DELETION_REQUEST_NOT_REVIEWABLE, ACCOUNT_DELETION_ALREADY_OPEN, IDENTITY_ALREADY_LINKED, EMAIL_ALREADY_REGISTERED, EMAIL_NOT_VERIFIED, IDENTITY_NOT_VERIFIED.
         422 NOT_A_JOB, NOT_APPLICATION_OPPORTUNITY, CV_REQUIRED, NOT_REGISTRABLE, OPPORTUNITY_CLOSED, REGISTRATION_CLOSED, NOT_ELIGIBLE, CANNOT_WITHDRAW,
         INVALID_INPUT, START_BEFORE_PREVIOUS, COMPANY_NOT_VERIFIED, OPPORTUNITY_NOT_EDITABLE, OPPORTUNITY_NOT_DRAFT,
@@ -2721,6 +2721,119 @@ paths:
       responses:
         '200': { description: true when the caller is an active platform admin }
         4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_admin_dashboard:
+    post:
+      summary: Platform admin reads aggregate administration dashboard counts
+      responses:
+        '200': { description: Company reviews, open reports, deletion requests and platform jobs counts }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_admin_platform_jobs:
+    post:
+      summary: Platform admin lists real platform-managed jobs or reads one by UUID, with applicant counts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_opportunity_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { description: Platform-managed JOB opportunities with live applicant counts }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_admin_company_review_queue:
+    post:
+      summary: Platform admin lists pending company reviews with creator display name and verification history
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Pending company review queue }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_admin_identity_review_queue:
+    post:
+      summary: Platform admin lists pending human identity reviews with institution reference masked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Pending identity review queue; institution_ref is masked }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/get_admin_social_moderation_log:
+    post:
+      summary: Platform admin reads the recent social moderation audit log and current target state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Recent moderation events with current content moderation status }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/transfer_company_membership_ownership:
+    post:
+      summary: Platform admin transfers a company's OWNER membership without changing its creator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_company_id, p_new_owner_id, p_reason]
+              properties:
+                p_company_id: { type: string, format: uuid }
+                p_new_owner_id: { type: string, format: uuid }
+                p_reason: { type: string, minLength: 8, maxLength: 1000 }
+      responses:
+        '200': { description: Company owner membership transferred }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/transfer_company_creator_profile:
+    post:
+      summary: Platform admin transfers companies.created_by without changing membership roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_company_id, p_new_creator_id, p_reason]
+              properties:
+                p_company_id: { type: string, format: uuid }
+                p_new_creator_id: { type: string, format: uuid }
+                p_reason: { type: string, minLength: 8, maxLength: 1000 }
+      responses:
+        '200': { description: Company creator transferred }
+        4XX: { $ref: '#/components/responses/BusinessError' }
+  /rest/v1/rpc/transfer_company_creator:
+    post:
+      summary: Legacy platform-admin operation that transfers both OWNER membership and companies.created_by
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_company_id, p_new_owner_id, p_reason]
+              properties:
+                p_company_id: { type: string, format: uuid }
+                p_new_owner_id: { type: string, format: uuid }
+                p_reason: { type: string, minLength: 8, maxLength: 1000 }
+      responses:
+        '200': { description: Legacy combined owner and company creator transfer }
+        4XX: { $ref: '#/components/responses/BusinessError' }
   /rest/v1/rpc/list_graduate_invitations:
     post:
       summary: Platform admin lists graduate invitations
@@ -2798,23 +2911,6 @@ paths:
                 p_note: { type: string, minLength: 8, maxLength: 1000 }
       responses:
         '200': { description: APPROVED or REJECTED }
-        4XX: { $ref: '#/components/responses/BusinessError' }
-  /rest/v1/rpc/transfer_company_creator:
-    post:
-      summary: Platform admin transfers company creator ownership to another verified account
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [p_company_id, p_new_owner_id, p_reason]
-              properties:
-                p_company_id: { type: string, format: uuid }
-                p_new_owner_id: { type: string, format: uuid }
-                p_reason: { type: string, minLength: 8, maxLength: 1000 }
-      responses:
-        '200': { description: Company ownership transferred }
         4XX: { $ref: '#/components/responses/BusinessError' }
 
   /functions/v1/parse-cv:
